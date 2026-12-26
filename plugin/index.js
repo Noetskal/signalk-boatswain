@@ -26,7 +26,8 @@ const FREEBOARD_EXTENSION = {
   version,
   apiVersion: '1',
   requires: ['panels.iframe', 'buttons'],
-  optional: ['nightMode'],
+  optional: ['nightMode', 'background.iframe', 'buttons.decorations'],
+  background: [{ id: 'button-color', type: 'iframe', url: `/${ID}/background.html` }],
   panels: [
     { id: 'main', title: 'Boatswain', type: 'iframe', url: `/${ID}/`, lifecycle: 'onOpen' }
   ],
