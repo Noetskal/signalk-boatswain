@@ -55,10 +55,12 @@ The plugin plays only notifications whose `method` contains `sound`. Zones that 
 
 Requires Node.js 20 or later. Tested with Signal K server 2.38.
 
+npm 12 and later refuse to install from GitHub without `--allow-git=all`, and stop with `EALLOWGIT`.
+
 ### Signal K in a container (Universal Installer, Podman, Docker)
 
 ```shell
-podman exec signalk-server npm install --prefix /home/node/.signalk github:noetskal/signalk-boatswain
+podman exec signalk-server npm install --allow-git=all --prefix /home/node/.signalk github:noetskal/signalk-boatswain
 ```
 
 Restart Signal K and enable **Boatswain** under Server > Plugin Config. With Docker, use `docker exec`.
@@ -73,7 +75,7 @@ The Signal K container has no access to the sound card. The plugin therefore pla
 
 ```shell
 cd ~/.signalk
-npm install github:noetskal/signalk-boatswain
+npm install --allow-git=all github:noetskal/signalk-boatswain
 ```
 
 Restart Signal K and enable **Boatswain** under Server > Plugin Config.
