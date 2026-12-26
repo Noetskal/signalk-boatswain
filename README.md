@@ -43,7 +43,7 @@ Each path can be set to one of these. Use `*` at the end for everything below it
 
 Open **Boatswain** under Webapps. It shows the active notifications, a history of the last 500, and all settings. Server > Plugin Config offers the same settings. If security is on, changing anything needs a login with write access.
 
-In Freeboard-SK, a bell button opens the same view in a side panel. This needs a Freeboard-SK version with plotter extensions (tested with 3.6.1).
+In Freeboard-SK, a button with a boatswain's pipe opens the same view in a side panel. The button takes the colour of the highest active notification: blue for `alert`, yellow for `warn`, orange for `alarm`, red for `emergency`. Muted and acknowledged ones count, turned off ones do not. This needs a Freeboard-SK version with plotter extensions (tested with 3.6.1).
 
 Freeboard-SK shows notifications for `environment.depth` only if the depth alarm is enabled in its own settings.
 

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <!-- The boatswain's pipe of icon.svg in one colour, for buttons -->
+  <g transform="translate(-0.2 -0.3) rotate(-28 12 12)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+    <path d="M4 9.5C9 8.7 14 9 18.5 10.3L18 14C13 13 10 13.2 8 14C6 13.8 5 11.5 4 9.5z" fill="currentColor" stroke="none" opacity="0.4"/>
+    <path d="M1.8 8.7C7 7.7 14 7.7 20 9.6"/>
+    <circle cx="20.5" cy="14" r="2.9" fill="currentColor" stroke="none"/>
+    <circle cx="7.5" cy="16.3" r="2.2" stroke-width="1.4"/>
+  </g>
+</svg>

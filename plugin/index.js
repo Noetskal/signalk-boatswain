@@ -10,6 +10,15 @@ const { SEVERITY } = require('./severity')
 const ID = 'signalk-boatswain'
 const PLAYER_SETTINGS = ['player', 'device', 'volume']
 
+// The picture for the button in Freeboard-SK, which looks it up by its alias.
+const PIPE_SYMBOL = {
+  uuid: 'a3b0a2d5-6c0e-4b57-9d5c-0f6a2f0f7c11',
+  name: "Boatswain's pipe",
+  alias: ['boatswain:pipe'],
+  url: `/${ID}/pipe.svg`,
+  mediaType: 'image/svg+xml'
+}
+
 // Lets Freeboard-SK offer a button that opens the webapp in a side panel.
 const FREEBOARD_EXTENSION = {
   name: 'Boatswain',
@@ -17,7 +26,8 @@ const FREEBOARD_EXTENSION = {
   version,
   apiVersion: '1',
   requires: ['panels.iframe', 'buttons'],
-  optional: ['nightMode'],
+  optional: ['nightMode', 'background.iframe', 'buttons.decorations'],
+  background: [{ id: 'button-color', type: 'iframe', url: `/${ID}/background.html` }],
   panels: [
     { id: 'main', title: 'Boatswain', type: 'iframe', url: `/${ID}/`, lifecycle: 'onOpen' }
   ],
@@ -26,6 +36,8 @@ const FREEBOARD_EXTENSION = {
       id: 'open',
       title: 'Boatswain',
       slot: 'mapToolbar',
+      symbol: PIPE_SYMBOL.alias[0],
+      // For versions that do not know symbols
       icon: 'notifications_active',
       action: { type: 'togglePanel', panel: 'main' }
     }
@@ -217,6 +229,24 @@ module.exports = (app) => {
     history: knownRevision === String(history.revision) ? undefined : history.entries
   })
 
+  const provideResource = (type, id, resource) => {
+    const readOnly = async () => {
+      throw new Error('read-only')
+    }
+    app.registerResourceProvider({
+      type,
+      methods: {
+        listResources: async () => (running ? { [id]: resource } : {}),
+        getResource: async (requested) => {
+          if (!running || requested !== id) throw new Error(`no ${type} ${requested}`)
+          return resource
+        },
+        setResource: readOnly,
+        deleteResource: readOnly
+      }
+    })
+  }
+
   const plugin = {
     id: ID,
     name: 'Boatswain',
@@ -249,22 +279,8 @@ module.exports = (app) => {
       app.registerDeltaInputHandler((delta, next) =>
         next(running ? hideNotifications(delta) : delta)
       )
-      app.registerResourceProvider({
-        type: 'plotterExtensions',
-        methods: {
-          listResources: async () => (running ? { [ID]: FREEBOARD_EXTENSION } : {}),
-          getResource: async (id) => {
-            if (!running || id !== ID) throw new Error(`no plotter extension ${id}`)
-            return FREEBOARD_EXTENSION
-          },
-          setResource: async () => {
-            throw new Error('read-only')
-          },
-          deleteResource: async () => {
-            throw new Error('read-only')
-          }
-        }
-      })
+      provideResource('plotterExtensions', ID, FREEBOARD_EXTENSION)
+      provideResource('symbols', PIPE_SYMBOL.uuid, PIPE_SYMBOL)
       app.subscriptionmanager.subscribe(
         { context: 'vessels.self', subscribe: [{ path: 'notifications.*', policy: 'instant' }] },
         unsubscribes,
