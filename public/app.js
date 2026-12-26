@@ -108,6 +108,14 @@ const summary = ({ path, message }) =>
     message && element('p', { className: 'path' }, ...breakable(path))
   )
 
+function ruleButton(path) {
+  const button = element('button', { className: 'icon', onclick: () => openPathDialog(path) })
+  button.title = 'Path rule'
+  button.ariaLabel = `Path rule for ${path}`
+  button.append($('gear').content.cloneNode(true))
+  return button
+}
+
 function activeItem(notification) {
   const { path, id, state: severity, hidden, mode } = notification
   const { sounding, quietUntil, acknowledged, canAcknowledge } = notification
@@ -130,18 +138,10 @@ function activeItem(notification) {
       'div',
       { className: 'head' },
       badge(severity),
-      element('span', { className: 'status', text: status.filter(Boolean).join(' · ') })
+      element('span', { className: 'status', text: status.filter(Boolean).join(' · ') }),
+      ruleButton(path)
     ),
-    element(
-      'div',
-      { className: 'about' },
-      summary(notification),
-      element('button', {
-        className: 'subtle',
-        text: 'Path rule',
-        onclick: () => openPathDialog(path)
-      })
-    ),
+    summary(notification),
     element(
       'div',
       { className: 'main-actions' },
