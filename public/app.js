@@ -1,4 +1,3 @@
-import { language, t, translatePage } from './i18n.js'
 import { followNightMode } from './night-mode.js'
 
 const API = '/plugins/signalk-boatswain'
@@ -17,12 +16,21 @@ function element(tag, { className, text, onclick } = {}, ...children) {
   return el
 }
 
-const isToday = (ms) => new Date(ms).toDateString() === new Date().toDateString()
-const formatTime = (ms) =>
-  new Date(ms).toLocaleString(
-    language,
-    isToday(ms) ? { timeStyle: 'short' } : { dateStyle: 'short', timeStyle: 'short' }
-  )
+// Times follow the browser's locale, for 12 or 24 hours. The texts are English.
+const formatTime = (ms) => new Date(ms).toLocaleTimeString([], { timeStyle: 'short' })
+function formatDay(ms) {
+  const day = new Date(ms).toDateString()
+  const yesterday = new Date()
+  yesterday.setDate(yesterday.getDate() - 1)
+  if (day === new Date().toDateString()) return 'Today'
+  if (day === yesterday.toDateString()) return 'Yesterday'
+  return new Date(ms).toLocaleDateString('en-GB', { dateStyle: 'full' })
+}
+/** A time, with the date unless it is on the same day as `reference`. */
+const formatMoment = (ms, reference = Date.now()) =>
+  new Date(ms).toDateString() === new Date(reference).toDateString()
+    ? formatTime(ms)
+    : `${new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}, ${formatTime(ms)}`
 
 // Server access
 
@@ -37,12 +45,14 @@ async function request(method, url, body) {
       body: body && JSON.stringify(body)
     })
   } catch {
-    throw new ApiError(t.unreachable)
+    throw new ApiError('Signal K does not answer. This page may be out of date.')
   }
   if (response.ok) return response.json()
-  if (response.status === 401) throw new ApiError(t.login)
-  if (response.status === 403) throw new ApiError(t.forbidden)
-  if (response.status === 503 || response.status === 404) throw new ApiError(t.disabled)
+  if (response.status === 401) throw new ApiError('Log in to Signal K first.')
+  if (response.status === 403) throw new ApiError('Your Signal K user may not do this.')
+  if (response.status === 503 || response.status === 404) {
+    throw new ApiError('Boatswain is not enabled. Enable it under Server > Plugin Config.')
+  }
   const { message } = await response.json().catch(() => ({}))
   throw new ApiError(message ?? `HTTP ${response.status}`)
 }
@@ -54,7 +64,7 @@ function showProblem(message, el = $('problem')) {
 
 function update(next) {
   state = { ...next, history: next.history ?? state.history }
-  showProblem(state.soundError && t.soundError(state.soundError))
+  showProblem(state.soundError && `No sound: ${state.soundError}`)
   render()
 }
 
@@ -82,76 +92,112 @@ const saveSettings = async (changes) =>
 
 // Lists
 
-function notificationItem({ path, state: severity, message }, details, ...buttons) {
-  return element(
-    'li',
-    { className: `notification ${severity}` },
-    element(
-      'div',
-      { className: 'head' },
-      element('span', { className: 'badge', text: severity }),
-      element('span', { className: 'path', text: path })
-    ),
-    message && element('p', { className: 'message', text: message }),
-    element('p', { className: 'details', text: details.filter(Boolean).join(' · ') }),
-    element('div', { className: 'actions' }, ...buttons)
-  )
-}
+const MODE_TEXTS = { normal: 'Sound on', silent: 'No sound', hidden: 'Turned off' }
+const badge = (severity) => element('span', { className: `badge ${severity}`, text: severity })
 
-const configureButton = (path) =>
-  element('button', { text: t.configure, onclick: () => openPathDialog(path) })
+/** The message first, as that is what people read, then the path it is about. */
+const summary = ({ path, message }) =>
+  element(
+    'div',
+    { className: 'summary' },
+    element('p', { className: 'message', text: message || path }),
+    message && element('p', { className: 'path', text: path })
+  )
 
 function activeItem(notification) {
-  const { path, id, hidden, mode, sounding, quietUntil, acknowledged, canAcknowledge } = notification
+  const { path, id, state: severity, hidden, mode } = notification
+  const { sounding, quietUntil, acknowledged, canAcknowledge } = notification
   const acknowledge = () =>
     act(async () => {
       await request('POST', `/signalk/v2/api/notifications/${id}/acknowledge`)
       await refresh()
     })
-  return notificationItem(
-    notification,
-    [
-      hidden && t.hidden,
-      !hidden && mode === 'silent' && t.silent,
-      sounding && t.sounding,
-      quietUntil && t.quietUntil(formatTime(quietUntil))
-    ],
-    !hidden &&
-      !acknowledged &&
-      canAcknowledge &&
-      element('button', { className: 'primary', text: t.acknowledge, onclick: acknowledge }),
-    configureButton(path)
-  )
-}
-
-function historyItem(entry) {
-  const { path, start, end, count, answer, answeredAt, hidden } = entry
-  const period = end ? `${formatTime(start)} – ${formatTime(end)}` : t.since(formatTime(start))
-  return notificationItem(
-    entry,
-    [
-      period,
-      count > 1 && t.times(count),
-      answer && t[answer](formatTime(answeredAt)),
-      hidden && t.hidden
-    ],
-    configureButton(path)
-  )
-}
-
-const MODE_TEXTS = { normal: t.modeNormal, silent: t.modeSilent, hidden: t.modeHidden }
-
-const pathItem = ({ path, mode, quietMinutes }) =>
-  element(
+  const status = [
+    mode !== 'normal' && MODE_TEXTS[mode],
+    sounding && 'Sounding',
+    quietUntil && `Quiet until ${formatMoment(quietUntil)}`
+  ]
+  return element(
     'li',
-    { className: 'path-setting' },
+    { className: `card notification ${severity}${hidden ? ' off' : ''}` },
+    element(
+      'div',
+      { className: 'head' },
+      badge(severity),
+      element('span', { className: 'status', text: status.filter(Boolean).join(' · ') })
+    ),
+    summary(notification),
+    element(
+      'div',
+      { className: 'actions' },
+      element('button', { text: 'Path rule', onclick: () => openPathDialog(path) }),
+      !hidden &&
+        !acknowledged &&
+        canAcknowledge &&
+        element('button', { className: 'primary', text: 'Acknowledge', onclick: acknowledge })
+    )
+  )
+}
+
+const ANSWER_TEXTS = { acknowledged: 'Acknowledged', silenced: 'Silenced' }
+
+function historyEntry(entry) {
+  const { path, state: severity, start, end, count, answer, answeredAt, hidden } = entry
+  const details = [
+    end ? `Ended ${formatMoment(end, start)}` : 'Still active',
+    count > 1 && `Raised ${count} times`,
+    answer && `${ANSWER_TEXTS[answer]} ${formatMoment(answeredAt, start)}`,
+    hidden && MODE_TEXTS.hidden
+  ]
+  return element(
+    'li',
+    {},
     element(
       'button',
-      { onclick: () => openPathDialog(path) },
+      { className: 'entry', onclick: () => openPathDialog(path) },
+      element('time', { text: formatTime(start) }),
+      element(
+        'div',
+        {},
+        summary(entry),
+        element('p', { className: 'details', text: details.filter(Boolean).join(' · ') })
+      ),
+      badge(severity)
+    )
+  )
+}
+
+const historyDay = ([day, entries]) =>
+  element(
+    'li',
+    {},
+    element('h2', { text: day }),
+    element('ul', { className: 'card' }, ...entries.map(historyEntry))
+  )
+
+/** Returns [day, entries] pairs in the order of the entries. */
+function groupByDay(entries) {
+  const days = new Map()
+  for (const entry of entries) {
+    const day = formatDay(entry.start)
+    days.set(day, [...(days.get(day) ?? []), entry])
+  }
+  return [...days]
+}
+
+const pathItem = ({ path, mode = 'normal', quietMinutes }) =>
+  element(
+    'li',
+    {},
+    element(
+      'button',
+      { className: 'rule', onclick: () => openPathDialog(path) },
       element('span', { className: 'path', text: path }),
       element('span', {
         className: 'details',
-        text: [MODE_TEXTS[mode], quietMinutes && t.quietFor(quietMinutes)].filter(Boolean).join(' · ')
+        text: [MODE_TEXTS[mode], quietMinutes && `Quiet time ${quietMinutes} min`]
+          .filter(Boolean)
+          .join(' · ')
       })
     )
   )
@@ -168,29 +214,45 @@ function renderList(id, items, toElement) {
 
 function render() {
   renderList('active', state.active, activeItem)
-  renderList('history', state.history, historyItem)
+  renderList('history', groupByDay(state.history), historyDay)
   renderList('path', state.settings.paths, pathItem)
+  const count = state.active.filter(({ hidden }) => !hidden).length
+  $('active-count').textContent = count
+  $('active-count').hidden = count === 0
   $('history-clear').hidden = !state.history.some((entry) => entry.end)
-  if (!$('general').dataset.edited) fillGeneral()
+  if ($('save-bar').hidden) fillGeneral()
 }
 
 // General settings
 
+const general = $('general')
+
+function showVolume() {
+  const { volume, volumeText } = general.elements
+  volumeText.value = `${volume.value} %`
+}
+
 function fillGeneral() {
-  const { elements } = $('general')
+  const { elements } = general
   for (const name of ['quietMinutes', 'volume', 'player', 'device']) {
     elements[name].value = state.settings[name] ?? ''
   }
   elements.ignoreMethod.checked = !!state.settings.ignoreMethod
+  showVolume()
 }
 
-$('general').oninput = ({ currentTarget }) => {
-  currentTarget.dataset.edited = 'true'
+general.oninput = () => {
+  $('save-bar').hidden = false
+  showVolume()
 }
-$('general').onsubmit = async (event) => {
+general.onreset = (event) => {
   event.preventDefault()
-  const form = event.currentTarget
-  const { quietMinutes, volume, player, device, ignoreMethod } = form.elements
+  $('save-bar').hidden = true
+  fillGeneral()
+}
+general.onsubmit = async (event) => {
+  event.preventDefault()
+  const { quietMinutes, volume, player, device, ignoreMethod } = general.elements
   const saved = await act(() =>
     saveSettings({
       quietMinutes: quietMinutes.valueAsNumber,
@@ -201,11 +263,8 @@ $('general').onsubmit = async (event) => {
     })
   )
   if (!saved) return
-  delete form.dataset.edited
+  $('save-bar').hidden = true
   fillGeneral()
-  const button = form.querySelector('button')
-  button.textContent = t.saved
-  setTimeout(() => (button.textContent = t.save), 2000)
 }
 
 $('test').onclick = ({ target }) => {
@@ -260,7 +319,7 @@ let confirmTimer
 function askToConfirm(button, asking) {
   clearTimeout(confirmTimer)
   button.classList.toggle('confirm', asking)
-  button.textContent = asking ? t.historyClearConfirm : t.historyClear
+  button.textContent = asking ? 'Tap again to clear' : 'Clear history'
   if (asking) confirmTimer = setTimeout(() => askToConfirm(button, false), CONFIRM_MS)
 }
 $('history-clear').onclick = ({ currentTarget: button }) => {
@@ -285,7 +344,8 @@ async function poll() {
   setTimeout(poll, POLL_MS)
 }
 
-translatePage()
+// A chart plotter shows the name above its panel already.
+document.documentElement.classList.toggle('embedded', window.parent !== window)
 selectTab(tabs[0])
 followNightMode()
 poll()

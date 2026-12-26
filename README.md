@@ -25,13 +25,13 @@ Signal K does not allow emergencies to be silenced, only acknowledged. After mut
 
 Each path can be set to one of these. Use `*` at the end for everything below it, such as `environment.depth.*`.
 
-- **Show, with sound:** the default.
-- **Show, without sound:** the server stays quiet, Freeboard-SK and Skip still show the notification.
-- **Turn off completely:** the notification is neither played nor shown in Freeboard-SK, Skip or other clients. The server reports it as `normal`, whatever its state, **emergencies included**. Other plugins do not see it either. It still appears in Boatswain's history, marked as turned off. When you turn the path back on or stop the plugin, a notification that is still active returns.
+- **Show and play sound:** the default.
+- **Show without sound:** the server stays quiet, Freeboard-SK and Skip still show the notification.
+- **Turn off:** the notification is neither played nor shown in Freeboard-SK, Skip or other clients. The server reports it as `normal`, whatever its state, **emergencies included**. Other plugins do not see it either. It still appears in Boatswain's history, marked as turned off. When you turn the path back on or stop the plugin, a notification that is still active returns.
 
 ## Webapp and Freeboard-SK
 
-Open **Boatswain** under Webapps. It shows the active notifications, a history of the last 500, and all settings, in English or German. The Plugin Config page offers the same settings. If security is on, changing anything needs a login with write access.
+Open **Boatswain** under Webapps. It shows the active notifications, a history of the last 500, and all settings. Server > Plugin Config offers the same settings. If security is on, changing anything needs a login with write access.
 
 In Freeboard-SK, a bell button opens the same view in a side panel. This needs a Freeboard-SK version with plotter extensions (tested with 3.6.1).
 
