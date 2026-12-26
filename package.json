@@ -1,0 +1,29 @@
+{
+  "name": "signalk-boatswain",
+  "version": "0.1.0",
+  "description": "Plays Signal K notifications as sounds on the server, with a quiet time per path after you acknowledge them",
+  "main": "plugin/index.js",
+  "files": [
+    "plugin",
+    "sounds"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
+  "keywords": [
+    "signalk-node-server-plugin",
+    "signalk-category-notifications"
+  ],
+  "signalk": {
+    "displayName": "Boatswain"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/noetskal/signalk-boatswain.git"
+  },
+  "author": "Noetskal",
+  "license": "MIT"
+}
