@@ -8,6 +8,11 @@ const { PREFIX, isQuietTime, shortPath, modeFor, normalize, schema } = require('
 const { SEVERITY } = require('./severity')
 
 const ID = 'signalk-boatswain'
+// Shown by every app, as the speaker cannot tell that it is silent.
+const FAULT_PATH = `${PREFIX}${ID}.sound`
+const FAULT_DELAY_MS = 10000
+// Setting up the sound container takes a while.
+const FIRST_FAULT_DELAY_MS = 120000
 const PLAYER_SETTINGS = ['player', 'device', 'volume']
 
 // The picture for the button in Freeboard-SK, which looks it up by its alias.
@@ -53,6 +58,9 @@ module.exports = (app) => {
   let history
   let status
   let soundError
+  let hasWorked = false
+  let faultTimer
+  let reportedFault = null
   // Paths whose state is changed for a moment to have them raised again.
   const rearming = new Set()
   // The last active notification of each hidden path, as its source sent it.
@@ -80,17 +88,34 @@ module.exports = (app) => {
 
   const createPlayer = () => {
     soundError = null
+    hasWorked = false
+    clearTimeout(faultTimer)
+    faultTimer = null
     const setError = (message) => {
       // A player that was replaced has no say any more.
       if (player && player !== created) return
       soundError = message
+      if (message) {
+        faultTimer ??= setTimeout(
+          () => {
+            faultTimer = null
+            reportFault(soundError)
+          },
+          hasWorked ? FAULT_DELAY_MS : FIRST_FAULT_DELAY_MS
+        )
+      } else {
+        hasWorked = true
+        clearTimeout(faultTimer)
+        faultTimer = null
+        reportFault(null)
+      }
       if (status) showStatus()
     }
     const options = {
       device: config.device,
       volume: config.volume,
       onError: setError,
-      onRecovered: () => setError(null)
+      onWorking: () => setError(null)
     }
     const program = config.player === 'auto' ? findProgram() : config.player
     let created
@@ -123,6 +148,18 @@ module.exports = (app) => {
 
   const send = (path, value, $source) =>
     app.handleMessage(ID, { updates: [{ $source, values: [{ path, value }] }] })
+
+  /** Lets all apps know that the server cannot be heard, or with null that it can. */
+  const reportFault = (message) => {
+    if (message === reportedFault) return
+    reportedFault = message
+    send(
+      FAULT_PATH,
+      message
+        ? { state: 'warn', method: ['visual', 'sound'], message: `No alarm sounds on the server: ${message}` }
+        : { state: 'normal', method: [], message: 'Alarm sounds work' }
+    )
+  }
 
   const rearm = (path, { state, value, $source }) => {
     rearming.add(shortPath(path))
@@ -290,7 +327,9 @@ module.exports = (app) => {
             for (const { path: fullPath, value } of values) {
               const path = shortPath(fullPath)
               if (!isHidden(path) && !rearming.has(path)) history.update(path, value, false)
-              boatswain.update(fullPath, value, $source)
+              // The apps are to sound for it, the server cannot.
+              const heard = fullPath === FAULT_PATH ? { ...value, method: ['visual'] } : value
+              boatswain.update(fullPath, heard, $source)
             }
           }
         }
@@ -300,6 +339,9 @@ module.exports = (app) => {
 
     stop() {
       running = false
+      clearTimeout(faultTimer)
+      faultTimer = null
+      reportFault(null)
       // Without the plugin, nothing is hidden.
       for (const [path, notification] of hidden) republish(path, notification)
       unsubscribes.forEach((unsubscribe) => unsubscribe())
@@ -321,6 +363,10 @@ module.exports = (app) => {
       access('readonly').get(
         '/state',
         whenRunning((req, res) => res.json(getState(req.query.revision)))
+      )
+      access('readonly').get(
+        '/devices',
+        whenRunning(async (_req, res) => res.json(await player.listDevices()))
       )
       access('readwrite').put(
         '/settings',

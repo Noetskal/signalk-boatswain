@@ -7,11 +7,18 @@ const path = require('node:path')
 const { ContainerPlayer } = require('../plugin/container-player')
 
 // Runs the real container script, without a container and with a stand-in for aplay.
+const LISTING = `**** List of PLAYBACK Hardware Devices ****
+card 0: vc4hdmi0 [vc4-hdmi-0], device 0: MAI PCM i2s-hifi-0 [MAI PCM i2s-hifi-0]
+  Subdevices: 1/1
+  Subdevice #0: subdevice #0
+card 2: Wireless [HyperX Cloud Alpha Wireless], device 0: USB Audio [USB Audio]`
 const RECORDER = `#!/bin/bash
+[ "$1" = -l ] && echo "$LISTING" && exit
+[[ $(readlink /proc/$$/fd/0) = */silence.raw ]] && exec cat >/dev/null
 echo $$ >>"$RUNS"
 exec cat >/dev/null
 `
-let root, dir, runs, container, config, errors, recovered, player
+let root, dir, runs, container, config, errors, worked, player
 
 const until = async (condition) => {
   const end = Date.now() + 9000
@@ -38,7 +45,7 @@ beforeEach(async () => {
   runs = path.join(root, 'runs')
   install(RECORDER)
   errors = []
-  recovered = 0
+  worked = 0
   globalThis.__signalk_containerManager = {
     whenReady: async () => {},
     getRuntime: () => ({ runtime: 'podman' }),
@@ -47,7 +54,7 @@ beforeEach(async () => {
       config = requested
       const args = config.command.slice(1).map((a) => a.replace('/boatswain', path.join(root, 'config')))
       container = spawn('bash', args, {
-        env: { PATH: `${root}:${process.env.PATH}`, RUNS: runs },
+        env: { PATH: `${root}:${process.env.PATH}`, RUNS: runs, LISTING },
         stdio: 'ignore'
       })
     },
@@ -57,9 +64,9 @@ beforeEach(async () => {
     dir,
     debug: () => {},
     onError: (e) => errors.push(e),
-    onRecovered: () => recovered++
+    onWorking: () => worked++
   })
-  await until(acknowledged)
+  await until(() => acknowledged() && worked)
 })
 afterEach(async () => {
   await player.stop()
@@ -104,9 +111,30 @@ test('an error of aplay is reported and retried', async () => {
   install('#!/bin/bash\necho details >&2; echo device busy >&2; exit 1')
   player.loop('alarm')
   await until(() => errors.length)
-  assert.deepEqual(errors, ['aplay: device busy'])
+  assert.deepEqual(errors, ['device busy'])
+  worked = 0
   install(RECORDER)
-  await until(() => recovered)
+  await until(() => worked)
+})
+
+test('an unplugged speaker is noticed without an alarm, and so is its return', async () => {
+  install('#!/bin/bash\necho "aplay: main:850: audio open error: No such file or directory" >&2; exit 1')
+  worked = 0
+  player.device = 'plughw:CARD=Gone,DEV=0'
+  player.send()
+  await until(() => errors.length)
+  assert.deepEqual(errors, ['the audio device is not connected'])
+  assert.equal(worked, 0)
+  install(RECORDER)
+  await until(() => worked)
+  assert.equal(pids().length, 0)
+})
+
+test('lists the devices by names that survive replugging', async () => {
+  assert.deepEqual(await player.listDevices(), [
+    { value: 'plughw:CARD=vc4hdmi0,DEV=0', label: 'vc4-hdmi-0' },
+    { value: 'plughw:CARD=Wireless,DEV=0', label: 'HyperX Cloud Alpha Wireless' }
+  ])
 })
 
 test('a dead container is reported', async () => {
