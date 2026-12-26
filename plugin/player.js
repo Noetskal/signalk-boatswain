@@ -5,6 +5,7 @@ const { spawn } = require('node:child_process')
 const RATE = 44100
 const RETRY_MS = 5000
 const WAV_HEADER_BYTES = 44
+const SOUNDS = ['alert', 'warn', 'alarm', 'emergency']
 
 // Every program reads raw 16-bit mono samples from stdin. Feeding a loop into
 // one running process avoids the gaps of restarting it for each repetition.
@@ -21,11 +22,9 @@ const PROGRAMS = {
     '-q', '-t', 'raw', '-r', `${RATE}`, '-e', 'signed', '-b', '16', '-c', '1', '-'
   ]
 }
-const NO_PROGRAM = `no audio player found, install one of: ${Object.keys(PROGRAMS).join(', ')}`
-
-function findProgram() {
+function findProgram(names = Object.keys(PROGRAMS)) {
   const dirs = (process.env.PATH || '').split(path.delimiter)
-  return Object.keys(PROGRAMS).find((name) =>
+  return names.find((name) =>
     dirs.some((dir) => {
       try {
         fs.accessSync(path.join(dir, name), fs.constants.X_OK)
@@ -47,26 +46,14 @@ function loadSound(name, volume) {
   return scaled
 }
 
-/** Plays one sound at a time, either once or as a gapless loop. */
+/** Holds the one sound that is to be heard; subclasses make it audible in play(). */
 class Player {
-  constructor({ program, device, volume = 100, onError, onRecovered }) {
-    this.program = program
-    this.device = device
+  constructor({ onError, onRecovered }) {
     this.onError = onError
     this.onRecovered = onRecovered
     this.failed = false
-    this.sounds = {}
-    for (const name of ['alert', 'warn', 'alarm', 'emergency']) {
-      this.sounds[name] = loadSound(name, volume)
-    }
+    /** @type {{ name: string, loop: boolean } | null} */
     this.wanted = null
-    this.child = null
-    this.retryTimer = null
-  }
-
-  /** Reports a missing player at once instead of at the first alarm. */
-  check() {
-    if (!this.program && !findProgram()) this.onError(NO_PROGRAM)
   }
 
   loop(name) {
@@ -89,6 +76,32 @@ class Player {
     this.play(null)
   }
 
+  fail(message) {
+    if (this.failed && message === this.message) return
+    this.failed = true
+    this.message = message
+    this.onError(message)
+  }
+
+  recover() {
+    if (!this.failed) return
+    this.failed = false
+    this.onRecovered()
+  }
+}
+
+/** Plays through a program on this machine, looping without gaps. */
+class LocalPlayer extends Player {
+  constructor({ program, device, volume = 100, ...callbacks }) {
+    super(callbacks)
+    this.program = program
+    this.device = device
+    this.sounds = Object.fromEntries(SOUNDS.map((name) => [name, loadSound(name, volume)]))
+    this.child = null
+    this.retryTimer = null
+    if (!findProgram([program])) this.fail(`${program} is not installed`)
+  }
+
   play(wanted) {
     this.wanted = wanted
     clearTimeout(this.retryTimer)
@@ -100,12 +113,7 @@ class Player {
   start() {
     const job = this.wanted
     if (!job) return
-    const program = this.program || findProgram()
-    if (!program) {
-      this.fail(job, NO_PROGRAM)
-      return
-    }
-
+    const { program } = this
     const child = spawn(program, PROGRAMS[program](this.device), {
       stdio: ['pipe', 'ignore', 'pipe']
     })
@@ -117,7 +125,7 @@ class Player {
       ended = true
       this.child = null
       if (this.wanted !== job) this.start()
-      else if (reason) this.fail(job, `${program}: ${stderr.trim() || reason}`)
+      else if (reason) this.failJob(job, `${program}: ${stderr.trim().split('\n').pop() || reason}`)
       else {
         this.wanted = null
         this.recover()
@@ -151,18 +159,11 @@ class Player {
     feed()
   }
 
-  fail(job, message) {
-    this.failed = true
-    this.onError(message)
+  failJob(job, message) {
+    this.fail(message)
     if (job.loop) this.retryTimer = setTimeout(() => this.start(), RETRY_MS)
     else this.wanted = null
   }
-
-  recover() {
-    if (!this.failed) return
-    this.failed = false
-    this.onRecovered()
-  }
 }
 
-module.exports = { Player, PROGRAMS }
+module.exports = { Player, LocalPlayer, PROGRAMS, SOUNDS, RATE, findProgram, loadSound }

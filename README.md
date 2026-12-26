@@ -21,24 +21,58 @@ In Skip, use the button with the crossed-out note. The button next to it clears 
 
 Signal K does not allow emergencies to be silenced, only acknowledged. After muting one in Skip the server stays quiet, but browsers may sound again.
 
+## Turning a path off
+
+Each path can be set to one of these. Use `*` at the end for everything below it, such as `environment.depth.*`.
+
+- **Show, with sound:** the default.
+- **Show, without sound:** the server stays quiet, Freeboard-SK and Skip still show the notification.
+- **Turn off completely:** the notification is neither played nor shown in Freeboard-SK, Skip or other clients. The server reports it as `normal`, whatever its state, **emergencies included**. Other plugins do not see it either. It still appears in Boatswain's history, marked as turned off. When you turn the path back on or stop the plugin, a notification that is still active returns.
+
+## Webapp and Freeboard-SK
+
+Open **Boatswain** under Webapps. It shows the active notifications, a history of the last 500, and all settings, in English or German. The Plugin Config page offers the same settings. If security is on, changing anything needs a login with write access.
+
+In Freeboard-SK, a bell button opens the same view in a side panel. This needs a Freeboard-SK version with plotter extensions (tested with 3.6.1).
+
+Freeboard-SK shows notifications for `environment.depth` only if the depth alarm is enabled in its own settings.
+
 ## Zones need the sound method
 
 The plugin plays only notifications whose `method` contains `sound`. Zones that you set on a path default to `visual` only. Either add `sound` to the method of the state in the path's metadata, or turn on **Also sound notifications that do not ask for sound** in the plugin settings.
 
 ## Installation
 
-Requires Node.js 20 or later. The quiet time was tested with Signal K server 2.38.
+Requires Node.js 20 or later. Tested with Signal K server 2.38.
+
+### Signal K in a container (Universal Installer, Podman, Docker)
+
+```shell
+podman exec signalk-server npm install --prefix /home/node/.signalk github:noetskal/signalk-boatswain
+```
+
+Restart Signal K and enable **Boatswain** under Server > Plugin Config. With Docker, use `docker exec`.
+
+The Signal K container has no access to the sound card. The plugin therefore plays through a small container of its own, `sk-signalk-boatswain`, which it runs with the Container Manager plugin ([signalk-container](https://github.com/dirkwa/signalk-container) 1.24 or later). The [Universal Installer](https://github.com/dirkwa/signalk-universal-installer) already includes that plugin. Elsewhere, install it from the App Store; it needs the Podman or Docker socket in the Signal K container.
+
+- The sound container needs internet once, to set itself up. The downloaded packages are kept, so it can be created again offline.
+- With rootless Podman, your user on the host must be in the `audio` group. The Universal Installer takes care of that.
+- If Signal K crashes, a continuous sound ends after 10 seconds.
+
+### Signal K without a container
 
 ```shell
 cd ~/.signalk
 npm install github:noetskal/signalk-boatswain
 ```
 
-Restart the server and enable **Boatswain** under Server > Plugin Config.
+Restart Signal K and enable **Boatswain** under Server > Plugin Config.
 
-The plugin needs one of these programs: `aplay` (package `alsa-utils`, present on Raspberry Pi OS), `paplay` (`pulseaudio-utils`) or `play` (`sox`). In Docker the container also needs the program and access to the sound device (`--device /dev/snd`).
+The plugin needs one of these programs: `aplay` (package `alsa-utils`, present on Raspberry Pi OS), `paplay` (`pulseaudio-utils`) or `play` (`sox`). The user running the server must be in the `audio` group.
 
-If you hear nothing, look at the plugin's status. When the default device is the wrong one, enter a name from `aplay -L`, such as `plughw:0`, as audio device. The user running the server must be in the `audio` group.
+### Troubleshooting
+
+If you hear nothing, look at the plugin's status. When the default device is the wrong one, enter a name from `aplay -L`, such as `plughw:0`, as audio device. For the sound container, `podman exec sk-signalk-boatswain aplay -L` lists the names, and `podman logs sk-signalk-boatswain` shows how its setup went.
 
 To try it out, raise a notification and clear it with the returned id (add a token if security is on):
 

@@ -1,10 +1,11 @@
 {
   "name": "signalk-boatswain",
-  "version": "0.1.0",
-  "description": "Plays Signal K notifications as sounds on the server, with a quiet time per path after you acknowledge them",
+  "version": "0.2.0",
+  "description": "Plays Signal K notifications as sounds on the server, with quiet times, a history and settings per path",
   "main": "plugin/index.js",
   "files": [
     "plugin",
+    "public",
     "sounds"
   ],
   "scripts": {
@@ -12,10 +13,16 @@
   },
   "keywords": [
     "signalk-node-server-plugin",
-    "signalk-category-notifications"
+    "signalk-webapp",
+    "signalk-category-notifications",
+    "signalk-category-plotter-extensions"
   ],
   "signalk": {
-    "displayName": "Boatswain"
+    "displayName": "Boatswain",
+    "recommends": [
+      "signalk-container"
+    ],
+    "appIcon": "./public/icon.svg"
   },
   "engines": {
     "node": ">=20"

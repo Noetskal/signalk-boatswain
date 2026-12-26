@@ -1,19 +1,21 @@
 const { test, beforeEach, mock } = require('node:test')
 const assert = require('node:assert/strict')
-const { Boatswain, quietTimeFor } = require('../plugin/boatswain')
+const { Boatswain } = require('../plugin/boatswain')
+const { quietTimeFor, modeFor, normalize } = require('../plugin/settings')
 
 const MINUTE = 60000
 const DEPTH = 'notifications.environment.depth.belowKeel'
 
-let playing, chimes, silenced, rearmed, boatswain
+let playing, chimes, silenced, rearmed, answers, boatswain
 
 const create = (config = {}) => {
   playing = null
   chimes = []
   silenced = []
   rearmed = []
+  answers = []
   boatswain = new Boatswain({
-    config: { quietMinutes: 10, paths: [], ...config },
+    config: normalize(config),
     player: {
       loop: (name) => (playing = name),
       once: (name) => chimes.push(name),
@@ -21,6 +23,7 @@ const create = (config = {}) => {
     },
     silence: (id) => silenced.push(id),
     rearm: (path) => rearmed.push(path),
+    onMuted: (path, answer) => answers.push(answer),
     onChange: () => {}
   })
 }
@@ -162,16 +165,70 @@ test('an acknowledged alert is not repeated', () => {
 })
 
 test('quiet time: exact path, then longest wildcard, then default', () => {
-  const config = {
-    quietMinutes: 10,
+  const config = normalize({
     paths: [
       { path: 'environment.*', quietMinutes: 1 },
       { path: 'notifications.environment.depth.*', quietMinutes: 2 },
       { path: 'environment.depth.belowKeel', quietMinutes: 3 }
     ]
-  }
+  })
   assert.equal(quietTimeFor('environment.depth.belowKeel', config), 3 * MINUTE)
   assert.equal(quietTimeFor('environment.depth.belowSurface', config), 2 * MINUTE)
   assert.equal(quietTimeFor('environment.wind', config), 1 * MINUTE)
   assert.equal(quietTimeFor('mob', config), 10 * MINUTE)
+})
+
+test('each property of single paths is looked up by itself', () => {
+  const config = normalize({
+    paths: [
+      { path: 'environment.*', mode: 'hidden' },
+      { path: 'environment.depth.belowKeel', quietMinutes: 3 },
+      { path: 'environment.wind', mode: 'normal' }
+    ]
+  })
+  assert.equal(modeFor('environment.depth.belowKeel', config), 'hidden')
+  assert.equal(modeFor('environment.wind', config), 'normal')
+  assert.equal(modeFor('mob', config), 'normal')
+})
+
+test('a silent path makes no sound', () => {
+  create({ paths: [{ path: 'environment.*', mode: 'silent' }] })
+  notify('alert')
+  notify('alarm')
+  assert.deepEqual(chimes, [])
+  assert.equal(playing, null)
+  acknowledge('alarm')
+  mock.timers.tick(10 * MINUTE)
+  assert.deepEqual(rearmed, [])
+})
+
+test('new settings apply to active notifications', () => {
+  notify('alarm')
+  notify('warn', { method: ['visual'] }, 'notifications.other')
+  boatswain.configure(
+    normalize({ ignoreMethod: true, paths: [{ path: 'environment.*', mode: 'silent' }] }),
+    boatswain.player
+  )
+  assert.equal(playing, 'warn')
+})
+
+test('reports how a notification was answered', () => {
+  notify('warn')
+  notify('warn', { method: ['visual'] })
+  notify('warn', { method: ['visual'], status: { silenced: true } })
+  acknowledge('warn')
+  assert.deepEqual(answers, ['silenced', 'acknowledged'])
+})
+
+test('invalid settings fall back to defaults', () => {
+  const config = normalize({
+    quietMinutes: 'x',
+    volume: 200,
+    player: 'rm',
+    paths: [null, { path: ' ' }, { path: 'notifications.a', mode: 'x', quietMinutes: -1 }]
+  })
+  assert.equal(config.quietMinutes, 10)
+  assert.equal(config.volume, 100)
+  assert.equal(config.player, 'auto')
+  assert.deepEqual(config.paths, [{ path: 'a', mode: undefined, quietMinutes: undefined }])
 })

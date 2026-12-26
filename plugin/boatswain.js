@@ -1,25 +1,5 @@
-const SEVERITY = { alert: 1, warn: 2, alarm: 3, emergency: 4 }
-const PREFIX = 'notifications.'
-
-const shortPath = (path) => (path.startsWith(PREFIX) ? path.slice(PREFIX.length) : path)
-
-/** Returns the quiet time in ms for a path: exact entry, then longest wildcard, then default. */
-function quietTimeFor(path, { quietMinutes, paths = [] }) {
-  let best
-  let bestRank = -1
-  for (const entry of paths) {
-    const pattern = shortPath((entry.path || '').trim())
-    if (!pattern || !(entry.quietMinutes > 0)) continue
-    const wildcard = pattern.endsWith('*')
-    const matches = wildcard ? path.startsWith(pattern.slice(0, -1)) : path === pattern
-    const rank = wildcard ? pattern.length : Infinity
-    if (matches && rank > bestRank) {
-      best = entry
-      bestRank = rank
-    }
-  }
-  return (best ? best.quietMinutes : quietMinutes) * 60000
-}
+const { PREFIX, shortPath, quietTimeFor, modeFor } = require('./settings')
+const { SEVERITY } = require('./severity')
 
 /**
  * Decides what is to be heard.
@@ -38,16 +18,34 @@ class Boatswain {
    * @param player   loop(state), once(state), stopLoop()
    * @param silence  (id) => void, silences the notification for all clients
    * @param rearm    (path, notification) => void, makes it ask for sound again
+   * @param onMuted  (path, 'silenced' | 'acknowledged') => void
    * @param onChange (status) => void
    */
-  constructor({ config, player, silence, rearm, onChange }) {
+  constructor({ config, player, silence, rearm, onMuted, onChange }) {
     this.config = config
     this.player = player
     this.silence = silence
     this.rearm = rearm
+    this.onMuted = onMuted
     this.onChange = onChange
     this.active = new Map()
     this.quiet = new Map()
+  }
+
+  /** Applies new settings; a running quiet time keeps its length. */
+  configure(config, player) {
+    this.config = config
+    this.player = player
+    for (const entry of this.active.values()) {
+      if (entry.mode !== 'muted' && !entry.sound) {
+        entry.mode = config.ignoreMethod && !entry.flagged ? 'audible' : 'quiet'
+      }
+    }
+    this.evaluate()
+  }
+
+  isSilent(path) {
+    return modeFor(path, this.config) !== 'normal'
   }
 
   update(fullPath, value, $source) {
@@ -68,6 +66,7 @@ class Boatswain {
       severity,
       sound,
       acknowledged,
+      flagged,
       mode: this.modeOf(prev, value.state, sound, flagged),
       value,
       $source
@@ -77,13 +76,14 @@ class Boatswain {
     if (entry.mode === 'muted') {
       if (prev?.mode !== 'muted' || (acknowledged && !prev.acknowledged)) {
         this.startQuietTime(path, severity)
+        this.onMuted(path, acknowledged ? 'acknowledged' : 'silenced')
       }
       // Skip only edits the notification, which its source undoes with the
       // next update. The API keeps it silent for every client.
       if (!flagged && value.id) this.silence(value.id)
     } else if (entry.mode === 'audible') {
       if (severity > this.quiet.get(path)?.severity) this.endQuietTime(path)
-      if (value.state === 'alert' && !prev && !this.quiet.has(path)) {
+      if (value.state === 'alert' && !prev && !this.quiet.has(path) && !this.isSilent(path)) {
         this.player.once('alert')
       }
     }
@@ -113,7 +113,7 @@ class Boatswain {
     this.endQuietTime(path)
     const entry = this.active.get(path)
     // Still muted on the server, where it could not be acknowledged again.
-    if (entry?.mode === 'muted' && entry.severity > SEVERITY.alert) {
+    if (entry?.mode === 'muted' && entry.severity > SEVERITY.alert && !this.isSilent(path)) {
       this.rearm(PREFIX + path, entry)
     }
     this.evaluate()
@@ -121,8 +121,13 @@ class Boatswain {
 
   evaluate() {
     const ringing = [...this.active]
-      .filter(([path, { mode, severity }]) =>
-        mode === 'audible' && severity > SEVERITY.alert && !this.quiet.has(path))
+      .filter(
+        ([path, { mode, severity }]) =>
+          mode === 'audible' &&
+          severity > SEVERITY.alert &&
+          !this.quiet.has(path) &&
+          !this.isSilent(path)
+      )
       .sort(([, a], [, b]) => b.severity - a.severity)
     if (ringing.length) this.player.loop(ringing[0][1].state)
     else this.player.stopLoop()
@@ -139,4 +144,4 @@ class Boatswain {
   }
 }
 
-module.exports = { Boatswain, quietTimeFor }
+module.exports = { Boatswain }

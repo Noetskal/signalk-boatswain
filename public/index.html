@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Boatswain</title>
+    <link rel="icon" href="icon.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <nav role="tablist">
+      <button role="tab" id="tab-active" aria-controls="active" data-i18n="active"></button>
+      <button role="tab" id="tab-history" aria-controls="history" data-i18n="history"></button>
+      <button role="tab" id="tab-settings" aria-controls="settings" data-i18n="settings"></button>
+    </nav>
+    <p id="problem" role="alert" hidden></p>
+    <main>
+      <section id="active" role="tabpanel" aria-labelledby="tab-active">
+        <ul id="active-list"></ul>
+        <p id="active-empty" class="empty" data-i18n="activeEmpty"></p>
+      </section>
+
+      <section id="history" role="tabpanel" aria-labelledby="tab-history" hidden>
+        <ul id="history-list"></ul>
+        <p id="history-empty" class="empty" data-i18n="historyEmpty"></p>
+        <button id="history-clear" data-i18n="historyClear"></button>
+      </section>
+
+      <section id="settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
+        <h2 data-i18n="paths"></h2>
+        <ul id="path-list"></ul>
+        <p id="path-empty" class="empty" data-i18n="pathsEmpty"></p>
+        <button id="path-add" data-i18n="pathAdd"></button>
+
+        <h2 data-i18n="general"></h2>
+        <form id="general">
+          <label>
+            <span data-i18n="quietMinutes"></span>
+            <input name="quietMinutes" type="number" min="0.1" max="10080" step="any" required />
+          </label>
+          <label>
+            <span data-i18n="volume"></span>
+            <input name="volume" type="number" min="0" max="100" required />
+          </label>
+          <label>
+            <span data-i18n="player"></span>
+            <select name="player">
+              <option value="auto" data-i18n="playerAuto"></option>
+              <option value="container" data-i18n="playerContainer"></option>
+              <option>aplay</option>
+              <option>paplay</option>
+              <option>play</option>
+            </select>
+          </label>
+          <label>
+            <span data-i18n="device"></span>
+            <input name="device" type="text" data-i18n-placeholder="deviceDefault" autocomplete="off" />
+          </label>
+          <label class="check">
+            <input name="ignoreMethod" type="checkbox" />
+            <span data-i18n="ignoreMethod"></span>
+          </label>
+          <button class="primary" data-i18n="save"></button>
+        </form>
+
+        <h2 data-i18n="test"></h2>
+        <div class="actions" id="test">
+          <button data-sound="alert">alert</button>
+          <button data-sound="warn">warn</button>
+          <button data-sound="alarm">alarm</button>
+          <button data-sound="emergency">emergency</button>
+        </div>
+      </section>
+    </main>
+
+    <dialog id="path-dialog">
+      <form method="dialog">
+        <label>
+          <span data-i18n="path"></span>
+          <input name="path" type="text" list="known-paths" required autocomplete="off" autocapitalize="off" />
+          <small data-i18n="pathHint"></small>
+        </label>
+        <datalist id="known-paths"></datalist>
+        <fieldset>
+          <legend data-i18n="mode"></legend>
+          <label class="check">
+            <input type="radio" name="mode" value="normal" /><span data-i18n="modeNormal"></span>
+          </label>
+          <label class="check">
+            <input type="radio" name="mode" value="silent" /><span data-i18n="modeSilent"></span>
+          </label>
+          <label class="check">
+            <input type="radio" name="mode" value="hidden" /><span data-i18n="modeHidden"></span>
+          </label>
+        </fieldset>
+        <label>
+          <span data-i18n="quietMinutesPath"></span>
+          <input name="quietMinutes" type="number" min="0.1" max="10080" step="any" />
+        </label>
+        <p id="path-problem" role="alert" hidden></p>
+        <div class="actions">
+          <button class="primary" value="save" data-i18n="save"></button>
+          <button value="cancel" formnovalidate data-i18n="cancel"></button>
+          <button value="remove" formnovalidate data-i18n="remove"></button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

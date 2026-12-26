@@ -1,0 +1,226 @@
+:root {
+  color-scheme: light dark;
+  --background: light-dark(#f3f5f7, #11181e);
+  --surface: light-dark(#ffffff, #1b252d);
+  --border: light-dark(#cdd5dc, #35434f);
+  --text: light-dark(#17212a, #e4eaef);
+  --muted: light-dark(#53626f, #9dadb9);
+  --accent: light-dark(#12557f, #7cc4f0);
+  --on-accent: light-dark(#ffffff, #0c1a24);
+  --alert: light-dark(#1f6fa8, #64b2e8);
+  --warn: light-dark(#8f5c00, #f0b840);
+  --alarm: light-dark(#c03a10, #ff8a5c);
+  --emergency: light-dark(#a80f2c, #ff6b81);
+  --on-severity: light-dark(#ffffff, #14191d);
+}
+/* Red on black spares the eyes at night; the states differ in brightness. */
+:root.night {
+  color-scheme: dark;
+  --background: #000000;
+  --surface: #120000;
+  --border: #4a0c0c;
+  --text: #e04a3a;
+  --muted: #a83428;
+  --accent: #c43a2c;
+  --on-accent: #000000;
+  --alert: #7d241b;
+  --warn: #a83024;
+  --alarm: #d23c2c;
+  --emergency: #ff4a36;
+  --on-severity: #000000;
+}
+
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--text);
+  font: 16px/1.4 system-ui, sans-serif;
+}
+nav,
+main,
+#problem {
+  max-width: 44rem;
+  margin-inline: auto;
+}
+main {
+  padding: 1rem;
+}
+
+nav {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  background: var(--background);
+  border-bottom: 1px solid var(--border);
+}
+nav button {
+  flex: 1;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+}
+nav button[aria-selected='true'] {
+  border-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}
+
+h2 {
+  margin: 2rem 0 0.75rem;
+  font-size: 1.1rem;
+}
+section > h2:first-child {
+  margin-top: 0;
+}
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.empty,
+.details,
+small {
+  color: var(--muted);
+}
+.details,
+small {
+  font-size: 0.875rem;
+}
+.path {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+[role='alert'] {
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+  color: var(--emergency);
+  overflow-wrap: anywhere;
+}
+
+.notification {
+  margin-bottom: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.notification p {
+  margin: 0.35rem 0 0;
+}
+.head {
+  display: flex;
+  gap: 0.6rem;
+  align-items: baseline;
+}
+.badge {
+  padding: 0.1rem 0.5rem;
+  border-radius: 4px;
+  background: var(--severity);
+  color: var(--on-severity);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.alert {
+  --severity: var(--alert);
+}
+.warn {
+  --severity: var(--warn);
+}
+.alarm {
+  --severity: var(--alarm);
+}
+.emergency {
+  --severity: var(--emergency);
+}
+
+button,
+input,
+select {
+  min-height: 44px;
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+button {
+  cursor: pointer;
+}
+button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.path-setting button {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  margin-bottom: 0.5rem;
+  text-align: start;
+}
+
+form {
+  display: grid;
+  gap: 1rem;
+}
+form > .primary {
+  justify-self: start;
+}
+label {
+  display: grid;
+  gap: 0.3rem;
+}
+label.check {
+  grid-template-columns: auto 1fr;
+  gap: 0.6rem;
+  align-items: center;
+  min-height: 44px;
+}
+.check input {
+  width: 1.25rem;
+  min-height: 1.25rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+legend {
+  padding: 0;
+}
+
+dialog {
+  width: min(28rem, calc(100vw - 2rem));
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--background);
+  color: var(--text);
+}
+dialog::backdrop {
+  background: rgb(0 0 0 / 60%);
+}

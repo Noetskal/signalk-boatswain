@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
-const { Player } = require('../plugin/player')
+const { LocalPlayer } = require('../plugin/player')
 
 const originalPath = process.env.PATH
 let dir, player, errors, recovered
@@ -36,7 +36,12 @@ beforeEach(() => {
   process.env.PATH = dir
   errors = []
   recovered = 0
-  player = new Player({ onError: (e) => errors.push(e), onRecovered: () => recovered++ })
+  install(RECORDER)
+  player = new LocalPlayer({
+    program: 'aplay',
+    onError: (e) => errors.push(e),
+    onRecovered: () => recovered++
+  })
 })
 afterEach(async () => {
   player.stop()
@@ -46,7 +51,6 @@ afterEach(async () => {
 })
 
 test('a single sound is played completely, once', async () => {
-  install(RECORDER)
   player.once('alert')
   await until(() => !player.wanted)
   assert.deepEqual(runs(), [player.sounds.alert.length])
@@ -54,7 +58,6 @@ test('a single sound is played completely, once', async () => {
 })
 
 test('a loop repeats within one process and ends on stopLoop', async () => {
-  install(RECORDER)
   player.loop('emergency')
   player.loop('emergency')
   await until(() => runs()[0] > 5 * player.sounds.emergency.length)
@@ -65,7 +68,6 @@ test('a loop repeats within one process and ends on stopLoop', async () => {
 })
 
 test('another loop replaces the running one, a single sound does not', async () => {
-  install(RECORDER)
   player.loop('warn')
   player.once('alert')
   await until(() => runs()[0] > 0)
@@ -79,17 +81,18 @@ test('a failing player is reported and retried', async (t) => {
   const wait = async (condition) => {
     while (!condition()) await new Promise((resolve) => setImmediate(resolve))
   }
-  install('console.error("device busy"); process.exit(1)')
+  install('console.error("details\\ndevice busy"); process.exit(1)')
   player.loop('warn')
   await wait(() => errors.length)
-  assert.match(errors[0], /aplay: device busy/)
+  assert.match(errors[0], /^aplay: device busy$/)
   install(RECORDER)
   t.mock.timers.tick(5000)
   await wait(() => recovered)
   t.mock.timers.reset()
 })
 
-test('a missing player is reported right away', () => {
-  player.check()
-  assert.match(errors[0], /no audio player found/)
+test('a missing program is reported right away', () => {
+  fs.rmSync(path.join(dir, 'aplay'))
+  new LocalPlayer({ program: 'aplay', onError: (e) => errors.push(e) })
+  assert.deepEqual(errors, ['aplay is not installed'])
 })
