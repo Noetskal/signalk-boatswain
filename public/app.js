@@ -300,36 +300,79 @@ function showVolume() {
   volumeText.value = `${volume.value} %`
 }
 
+const OTHER_DEVICE = 'other'
+let devices = null
+let shownDevices
+
+/** Offers the connected devices and, whether connected or not, the chosen one. */
+function showDevices(chosen) {
+  // Filling the list anew would close it under the user's finger.
+  const key = JSON.stringify([devices, chosen])
+  if (key === shownDevices) return
+  shownDevices = key
+  const { deviceChoice, device } = general.elements
+  const options = [{ value: '', label: 'Default' }, ...(devices ?? [])]
+  const listed = options.some(({ value }) => value === chosen)
+  const card = devices && /^plughw:CARD=([^,]+)/.exec(chosen)
+  if (!listed && card) options.push({ value: chosen, label: `${card[1]} (not connected)` })
+  options.push({ value: OTHER_DEVICE, label: 'Other…' })
+  deviceChoice.replaceChildren(...options.map(({ value, label }) => new Option(label, value)))
+  deviceChoice.value = listed || card ? chosen : OTHER_DEVICE
+  device.value = chosen
+  showDeviceName()
+}
+
+function showDeviceName() {
+  $('device-name').hidden = general.elements.deviceChoice.value !== OTHER_DEVICE
+}
+
+const chosenDevice = () => {
+  const { deviceChoice, device } = general.elements
+  return deviceChoice.value === OTHER_DEVICE ? device.value.trim() : deviceChoice.value
+}
+
+async function loadDevices() {
+  await act(async () => {
+    devices = await request('GET', `${API}/devices`)
+    showDevices(chosenDevice())
+  })
+}
+$('audio-output').ontoggle = ({ target }) => target.open && loadDevices()
+
 function fillGeneral() {
   const { elements } = general
-  for (const name of ['quietMinutes', 'volume', 'player', 'device']) {
+  for (const name of ['quietMinutes', 'volume', 'player']) {
     elements[name].value = state.settings[name] ?? ''
   }
   for (const name of ['ignoreMethod', 'emergenciesBreakMute']) {
     elements[name].checked = !!state.settings[name]
   }
+  showDevices(state.settings.device ?? '')
+  if ($('audio-output').open) loadDevices()
   showVolume()
 }
 
 general.oninput = () => {
   $('save-bar').hidden = false
   showVolume()
+  showDeviceName()
 }
 general.onreset = (event) => {
   event.preventDefault()
+  shownDevices = null
   $('save-bar').hidden = true
   fillGeneral()
 }
 general.onsubmit = async (event) => {
   event.preventDefault()
-  const { quietMinutes, volume, player, device, ignoreMethod, emergenciesBreakMute } =
+  const { quietMinutes, volume, player, ignoreMethod, emergenciesBreakMute } =
     general.elements
   const saved = await act(() =>
     saveSettings({
       quietMinutes: quietMinutes.valueAsNumber,
       volume: volume.valueAsNumber,
       player: player.value,
-      device: device.value,
+      device: chosenDevice(),
       ignoreMethod: ignoreMethod.checked,
       emergenciesBreakMute: emergenciesBreakMute.checked
     })

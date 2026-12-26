@@ -1,13 +1,15 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { setTimeout: sleep } = require('node:timers/promises')
-const { Player, SOUNDS, RATE, loadSound } = require('./player')
+const { Player, SOUNDS, SILENCE, RATE, explain, loadSound, parseDevices } = require('./player')
 
 const NAME = 'signalk-boatswain'
 const IMAGE = 'docker.io/library/ubuntu'
 const TAG = '26.04'
 const MOUNT = '/boatswain'
 const BEAT_MS = 2000
+// Rarely while nothing sounds, as the files may be on an SD card.
+const IDLE_COMMAND_MS = 30000
 // The container falls silent by itself when Signal K stops renewing a command.
 const COMMAND_LIFETIME_S = 10
 const MISSED_BEATS = 3
@@ -24,8 +26,10 @@ const enqueue = (task) => (queue = queue.then(task, task))
  * without sound. Both sides share a directory:
  *
  *   command  "<number> loop|once|stop <sound> <expiry, epoch seconds> <device>"
- *   status   "<number> <expiry> ready|playing|done|failed|installing <message>"
+ *   status   "<number> <expiry> checking|ready|playing|failed|installing <message>"
+ *   devices  the output of `aplay -l`
  *
+ * While nothing sounds, the container checks by itself whether the device works.
  * The status repeats the number and expiry of the last command seen, which
  * tells that the container is alive.
  */
@@ -46,8 +50,9 @@ class ContainerPlayer extends Player {
     for (const name of SOUNDS) {
       fs.writeFileSync(path.join(dir, `${name}.raw`), loadSound(name, volume))
     }
+    fs.writeFileSync(path.join(dir, 'silence.raw'), SILENCE)
     fs.copyFileSync(path.join(__dirname, 'container.sh'), path.join(dir, 'container.sh'))
-    fs.rmSync(path.join(dir, 'status'), { force: true })
+    for (const name of ['status', 'devices']) fs.rmSync(path.join(dir, name), { force: true })
     this.send()
     enqueue(() => this.setUp()).catch((err) => {
       if (!this.stopping.signal.aborted) throw err
@@ -130,6 +135,7 @@ class ContainerPlayer extends Player {
     clearTimeout(this.beatTimer)
     const { wanted } = this
     const action = wanted ? (wanted.loop ? 'loop' : 'once') : 'stop'
+    this.sentAt = Date.now()
     this.expiry = Math.floor(Date.now() / 1000) + COMMAND_LIFETIME_S
     const line = [this.number, action, wanted?.name ?? '-', this.expiry, this.device].join(' ')
     const file = path.join(this.dir, 'command')
@@ -148,12 +154,9 @@ class ContainerPlayer extends Player {
     const status = this.readStatus()
     if (status.number === this.number && status.expiry === this.expiry) {
       this.missed = 0
-      if (status.state === 'failed') this.fail(status.message)
-      else this.recover()
-      if (!this.wanted?.loop && status.state !== 'playing') {
-        this.wanted = null
-        return
-      }
+      if (status.state === 'failed') this.fail(explain(status.message))
+      else if (status.state !== 'checking') this.works()
+      if (!this.wanted?.loop && status.state !== 'playing') this.wanted = null
     } else if (++this.missed >= MISSED_BEATS) {
       this.fail(
         this.setupError ??
@@ -162,8 +165,16 @@ class ContainerPlayer extends Player {
             : 'sound container does not respond')
       )
     }
-    if (this.wanted) this.send()
+    if (this.wanted || Date.now() - this.sentAt > IDLE_COMMAND_MS) this.send()
     else this.scheduleBeat()
+  }
+
+  async listDevices() {
+    try {
+      return parseDevices(fs.readFileSync(path.join(this.dir, 'devices'), 'utf8'))
+    } catch {
+      return null
+    }
   }
 
   readStatus() {

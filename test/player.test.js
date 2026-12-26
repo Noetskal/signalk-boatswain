@@ -6,7 +6,7 @@ const path = require('node:path')
 const { LocalPlayer } = require('../plugin/player')
 
 const originalPath = process.env.PATH
-let dir, player, errors, recovered
+let dir, player, errors, worked
 
 // Stands in for aplay: notes each run and how many bytes it was given.
 const install = (script) => {
@@ -31,17 +31,19 @@ const until = async (condition) => {
   }
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'boatswain-'))
   process.env.PATH = dir
   errors = []
-  recovered = 0
+  worked = 0
   install(RECORDER)
   player = new LocalPlayer({
     program: 'aplay',
     onError: (e) => errors.push(e),
-    onRecovered: () => recovered++
+    onWorking: () => worked++
   })
+  await until(() => worked && !player.child)
+  for (const file of fs.readdirSync(dir)) if (file.startsWith('run-')) fs.rmSync(path.join(dir, file))
 })
 afterEach(async () => {
   player.stop()
@@ -84,15 +86,33 @@ test('a failing player is reported and retried', async (t) => {
   install('console.error("details\\ndevice busy"); process.exit(1)')
   player.loop('warn')
   await wait(() => errors.length)
-  assert.match(errors[0], /^aplay: device busy$/)
+  assert.match(errors[0], /^device busy$/)
+  worked = 0
   install(RECORDER)
   t.mock.timers.tick(5000)
-  await wait(() => recovered)
+  await wait(() => worked)
   t.mock.timers.reset()
 })
 
 test('a missing program is reported right away', () => {
   fs.rmSync(path.join(dir, 'aplay'))
-  new LocalPlayer({ program: 'aplay', onError: (e) => errors.push(e) })
+  new LocalPlayer({ program: 'aplay', onError: (e) => errors.push(e) }).stop()
   assert.deepEqual(errors, ['aplay is not installed'])
+})
+
+test('a speaker that is gone and comes back is noticed without an alarm', async () => {
+  install('console.error("aplay: main:850: audio open error: No such file or directory"); process.exit(1)')
+  worked = 0
+  player.checked = null
+  player.check()
+  await until(() => errors.length)
+  assert.deepEqual(errors, ['the audio device is not connected'])
+  install(RECORDER)
+  player.check()
+  await until(() => worked)
+})
+
+test('a working device is not checked again while nothing changes', () => {
+  player.check()
+  assert.equal(player.child, null)
 })

@@ -100,7 +100,7 @@
                 <output name="volumeText"></output>
               </span>
             </label>
-            <details>
+            <details id="audio-output">
               <summary>Audio output</summary>
               <label class="row">
                 <span class="label">Player</span>
@@ -113,11 +113,12 @@
                 </select>
               </label>
               <label class="row">
-                <span class="label">
-                  Audio device
-                  <small>Leave empty for the default device</small>
-                </span>
-                <input name="device" type="text" placeholder="Default" autocomplete="off" autocapitalize="off" />
+                <span class="label">Audio device</span>
+                <select name="deviceChoice"></select>
+              </label>
+              <label class="row" id="device-name" hidden>
+                <span class="label">Device name</span>
+                <input name="device" type="text" autocomplete="off" autocapitalize="off" />
               </label>
             </details>
           </div>

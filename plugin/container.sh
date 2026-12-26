@@ -3,6 +3,7 @@
 # usage: container.sh <shared directory> <sample rate>
 dir=$1
 rate=$2
+export LC_ALL=C
 trap 'exit 0' TERM INT
 
 report() {
@@ -37,13 +38,50 @@ start_player() {
     while cat "$file"; do :; done 2>/dev/null
   else
     cat "$file"
-  fi | aplay -q -t raw -f S16_LE -r "$rate" -c 1 -D "$device" 2>/tmp/error &
+  fi | aplay "${format[@]}" -D "$device" 2>/tmp/error &
   pid=$!
+}
+ended() {
+  [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null
+}
+
+# Plays a moment of silence to see whether the device works: when a device was
+# plugged in or out, when the last attempt failed, and else every ten minutes.
+check_device() {
+  local nodes=(/dev/snd/*)
+  if [ "${nodes[*]}" != "$known_nodes" ] || [ "$device" != "$known_device" ]; then
+    stop_player
+    [ "$device" = "$known_device" ] || health=checking
+    known_nodes="${nodes[*]}"
+    known_device=$device
+    check_at=0
+    aplay -l >"$dir/devices.new" 2>/dev/null
+    mv -f "$dir/devices.new" "$dir/devices"
+  fi
+  if ended; then
+    if wait "$pid"; then
+      health=ready
+      check_at=$((now + 600))
+    else
+      health="failed $(tail -n 1 /tmp/error)"
+      check_at=$((now + 5))
+    fi
+    pid=
+  elif [ -z "$pid" ] && [ "$now" -ge "$check_at" ]; then
+    aplay "${format[@]}" -D "$device" <"$dir/silence.raw" 2>/tmp/error &
+    pid=$!
+  fi
 }
 
 # Reading from a pipe that stays empty waits without starting a process.
 exec 3<> <(:)
+format=(-q -t raw -f S16_LE -r "$rate" -c 1)
+health=checking
+check_at=0
+known_nodes=
+known_device=
 running=
+finished=
 reported=
 retry_at=0
 while :; do
@@ -51,30 +89,35 @@ while :; do
   read -r number action sound expiry device <"$dir/command" || continue
   printf -v now '%(%s)T' -1
 
-  if [ "$action" = stop ] || [ "$now" -ge "$expiry" ]; then
-    stop_player
+  if [ "$action" = stop ] || [ "$now" -ge "$expiry" ] || [ "$number" = "$finished" ]; then
+    [ -n "$running" ] && stop_player
     running=
-    state=ready
+    check_device
+    state=$health
   elif [ "$number" != "$running" ]; then
     stop_player
     running=$number
     state=playing
     start_player
-  elif [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
+  elif ended; then
     wait "$pid"
     code=$?
     pid=
     if [ "$action" = once ] && [ $code = 0 ]; then
-      state=done
+      health=ready
     else
-      state="failed aplay: $(tail -n 1 /tmp/error)"
+      health="failed $(tail -n 1 /tmp/error)"
       retry_at=$((now + 5))
+      check_at=$retry_at
     fi
-  elif [ -z "$pid" ] && [ "$action" = loop ] && [ "$now" -ge "$retry_at" ]; then
+    state=$health
+    [ "$action" = once ] && finished=$number
+  elif [ -z "$pid" ] && [ "$now" -ge "$retry_at" ]; then
     start_player
     retry_at=$((now + 1))
   elif [ -n "$pid" ] && [ "$state" != playing ] && [ "$now" -gt "$retry_at" ]; then
     state=playing
+    health=ready
   fi
 
   if [ "$number $expiry $state" != "$reported" ]; then

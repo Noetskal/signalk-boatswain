@@ -150,7 +150,7 @@ const schema = {
       type: 'string',
       title: 'Audio device',
       description:
-        'Empty for the default. For aplay and container a name from "aplay -L", such as plughw:0; for paplay the name of a sink.'
+        'Empty for the default. The Boatswain webapp lists the connected devices. For aplay and container a name from "aplay -L", such as plughw:CARD=Headphones,DEV=0; for paplay the name of a sink.'
     }
   }
 }

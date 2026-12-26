@@ -1,6 +1,6 @@
 {
   "name": "signalk-boatswain",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Plays Signal K notifications as sounds on the server, with quiet times, a history and settings per path",
   "main": "plugin/index.js",
   "files": [

@@ -82,9 +82,19 @@ Restart Signal K and enable **Boatswain** under Server > Plugin Config.
 
 The plugin needs one of these programs: `aplay` (package `alsa-utils`, present on Raspberry Pi OS), `paplay` (`pulseaudio-utils`) or `play` (`sox`). The user running the server must be in the `audio` group.
 
+### When the speaker fails
+
+The plugin checks the audio device with a moment of silence: when a device is plugged in or out, every ten minutes, and every five seconds while it does not work.
+
+- **Unplugged:** after about ten seconds, `notifications.signalk-boatswain.sound` is raised as `warn`, so that other apps show it and sound for it. After a start this takes up to two minutes, as the sound container may still be setting itself up.
+- **Plugged in again:** the notification clears by itself, and a notification that is still active sounds again. The device is remembered by its name, so the USB port does not matter.
+- **Not noticed:** a speaker or wireless headset that is switched off while its USB part stays connected, or turned down.
+
+To do without the warning, for example on a boat without a speaker, turn off the path `signalk-boatswain.sound`.
+
 ### Troubleshooting
 
-If you hear nothing, look at the plugin's status. When the default device is the wrong one, enter a name from `aplay -L`, such as `plughw:0`, as audio device. For the sound container, `podman exec sk-signalk-boatswain aplay -L` lists the names, and `podman logs sk-signalk-boatswain` shows how its setup went.
+If you hear nothing, look at the plugin's status. When the default device is the wrong one, which is common on a Raspberry Pi whose HDMI has no screen, choose another under Settings > Audio output in the webapp. "Other…" takes any name from `aplay -L`. For the sound container, `podman exec sk-signalk-boatswain aplay -L` lists the names, and `podman logs sk-signalk-boatswain` shows how its setup went.
 
 To try it out, raise a notification and clear it with the returned id (add a token if security is on):
 
