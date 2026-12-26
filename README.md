@@ -23,11 +23,13 @@ Signal K does not allow emergencies to be silenced, only acknowledged. After mut
 
 ## Muting for a time
 
-The webapp has these buttons. Each asks for how long: the usual quiet time, or up to 8 hours.
+The webapp has these buttons:
 
-- **Mute**, at each sounding notification, silences that one for all apps. An emergency is silenced only on the server. **Unmute** ends it early.
-- **Acknowledge all** acknowledges everything that is active now, for all apps. New notifications sound as usual.
-- **Mute all** silences everything, for all apps, including what is raised while it lasts. Only an emergency raised meanwhile sounds. One that is already active is silenced on the server, but other apps may go on sounding it until it is acknowledged. The notifications stay visible. When the time is over, or after **Unmute**, what is still active sounds again. Restarting the plugin, which saving in Plugin Config also does, ends it.
+- **Mute**, at each sounding notification, silences that one for its quiet time, for all apps. An emergency is silenced only on the server. **Unmute** ends it early.
+- **Acknowledge all** acknowledges everything that is active now, for all apps. New notifications sound as usual. It asks for how long: the usual quiet times, or up to 8 hours.
+- **Mute all** silences everything for up to 8 hours, for all apps, including what is raised while it lasts. The notifications stay visible. When the time is over, or after **Unmute**, what is still active sounds again. Restarting the plugin, which saving in Plugin Config also does, ends it.
+
+**Mute all also silences emergencies on the server**, unless you turn on **New emergencies sound despite Mute all**. Other apps may go on sounding an emergency until it is acknowledged, because Signal K does not let it be silenced.
 
 ## Turning a path off
 

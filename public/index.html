@@ -26,16 +26,16 @@
       <p id="problem" class="problem" role="alert" hidden></p>
 
       <section id="active" role="tabpanel" aria-labelledby="tab-active">
-        <div id="muted" class="card" role="status" hidden>
+        <div id="muted" class="card main-actions" role="status" hidden>
           <span>
             <strong id="muted-text"></strong>
-            <small>New emergencies still sound.</small>
+            <small id="muted-emergencies"></small>
           </span>
           <button id="unmute">Unmute</button>
         </div>
-        <div class="toolbar">
-          <button id="mute-all">Mute all…</button>
-          <button id="acknowledge-all">Acknowledge all…</button>
+        <div class="toolbar main-actions">
+          <button id="mute-all">Mute all</button>
+          <button id="acknowledge-all">Acknowledge all</button>
         </div>
         <ul id="active-list"></ul>
         <div id="active-empty" class="empty" hidden>
@@ -58,7 +58,7 @@
           <strong>No history yet</strong>
           <span>Notifications appear here once they have been raised.</span>
         </div>
-        <button id="history-clear">Clear history</button>
+        <button id="history-clear" class="subtle">Clear history</button>
       </section>
 
       <section id="settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
@@ -82,6 +82,13 @@
               </span>
               <input name="ignoreMethod" type="checkbox" class="switch" />
             </label>
+            <label class="row">
+              <span class="label">
+                New emergencies sound despite “Mute all”
+                <small>Otherwise “Mute all” silences them too</small>
+              </span>
+              <input name="emergenciesBreakMute" type="checkbox" class="switch" />
+            </label>
           </div>
 
           <h2>Sound</h2>
@@ -93,23 +100,26 @@
                 <output name="volumeText"></output>
               </span>
             </label>
-            <label class="row">
-              <span class="label">Player</span>
-              <select name="player">
-                <option value="auto">Automatic</option>
-                <option value="container">Sound container</option>
-                <option value="aplay">ALSA (aplay)</option>
-                <option value="paplay">PulseAudio (paplay)</option>
-                <option value="play">SoX (play)</option>
-              </select>
-            </label>
-            <label class="row">
-              <span class="label">
-                Audio device
-                <small>Leave empty for the default device</small>
-              </span>
-              <input name="device" type="text" placeholder="Default" autocomplete="off" autocapitalize="off" />
-            </label>
+            <details>
+              <summary>Audio output</summary>
+              <label class="row">
+                <span class="label">Player</span>
+                <select name="player">
+                  <option value="auto">Automatic</option>
+                  <option value="container">Sound container</option>
+                  <option value="aplay">ALSA (aplay)</option>
+                  <option value="paplay">PulseAudio (paplay)</option>
+                  <option value="play">SoX (play)</option>
+                </select>
+              </label>
+              <label class="row">
+                <span class="label">
+                  Audio device
+                  <small>Leave empty for the default device</small>
+                </span>
+                <input name="device" type="text" placeholder="Default" autocomplete="off" autocapitalize="off" />
+              </label>
+            </details>
           </div>
 
           <div id="save-bar" hidden>

@@ -224,17 +224,45 @@ button.confirm {
 
 .toolbar {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr auto;
   gap: 0.6rem;
   margin-bottom: 0.9rem;
 }
-.toolbar button {
-  padding-inline: 0.5rem;
+/* What matters while something sounds, easy to hit on a moving boat. */
+.main-actions button {
+  min-height: 60px;
+  padding-inline: 0.8rem;
+  border-width: 2px;
+  font-size: 1.1rem;
+  font-weight: 600;
+  white-space: nowrap;
 }
-@media (width < 30rem) {
-  .notification .actions button {
-    flex: 1;
-  }
+.notification .main-actions {
+  display: flex;
+  gap: 0.6rem;
+}
+.notification .main-actions:empty {
+  display: none;
+}
+.notification .main-actions button {
+  flex: 1;
+}
+button.subtle {
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.about {
+  display: flex;
+  gap: 0.5rem;
+  align-items: end;
+  justify-content: space-between;
+}
+.about .subtle {
+  flex: none;
+  margin: 0 -0.75rem -0.6rem 0;
+  padding-inline: 0.75rem;
 }
 button:disabled {
   opacity: 0.5;
@@ -356,7 +384,16 @@ button:disabled {
   justify-content: space-between;
   padding: 0.8rem 1rem;
 }
-.row + .row {
+details {
+  border-top: 1px solid var(--border);
+}
+summary {
+  padding: 0.8rem 1rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+.row + .row,
+summary + .row {
   border-top: 1px solid var(--border);
 }
 .label {

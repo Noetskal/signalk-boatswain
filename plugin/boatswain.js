@@ -14,7 +14,7 @@ const { SEVERITY } = require('./severity')
  * its limit and keeps raising the same notification anew.
  *
  * Muting all silences everything that asks for sound until it ends, also what
- * is raised meanwhile. Only emergencies raised meanwhile are heard.
+ * is raised meanwhile. A setting lets emergencies raised meanwhile be heard.
  */
 class Boatswain {
   /**
@@ -35,7 +35,8 @@ class Boatswain {
     this.onChange = onChange
     this.active = new Map()
     this.quiet = new Map()
-    // { until, timer, emergencies, silencing }, both sets hold paths
+    // { until, timer, emergencies, silencing }: paths of the emergencies that
+    // were active before, and of notifications on their way to being silenced
     this.muteAll = null
     // Quiet times that were chosen along with an acknowledgement
     this.chosenQuietTimes = new Map()
@@ -176,7 +177,8 @@ class Boatswain {
 
   isMutedByAll(path, severity) {
     if (!this.muteAll) return false
-    return severity < SEVERITY.emergency || this.muteAll.emergencies.has(path)
+    if (severity < SEVERITY.emergency || !this.config.emergenciesBreakMute) return true
+    return this.muteAll.emergencies.has(path)
   }
 
   /** Other clients would still sound it. The API refuses this for emergencies. */

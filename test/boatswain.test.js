@@ -246,7 +246,16 @@ test('muting all silences what is active and what follows, then raises it again'
   assert.equal(status.mutedUntil, undefined)
 })
 
-test('while all is muted, only a new emergency sounds', () => {
+test('muting all also mutes a new emergency', () => {
+  boatswain.startMuteAll(60 * MINUTE)
+  notify('emergency')
+  assert.equal(playing, null)
+  mock.timers.tick(60 * MINUTE)
+  assert.equal(playing, 'emergency')
+})
+
+test('a setting lets only new emergencies sound while all is muted', () => {
+  create({ emergenciesBreakMute: true })
   const MOB = 'notifications.mob'
   notify('emergency', {}, MOB)
   boatswain.startMuteAll(60 * MINUTE)
@@ -259,7 +268,8 @@ test('while all is muted, only a new emergency sounds', () => {
   assert.equal(playing, 'emergency')
 })
 
-test('while all is muted, a notification that becomes an emergency sounds', () => {
+test('while all is muted, the setting covers a notification that becomes an emergency', () => {
+  create({ emergenciesBreakMute: true })
   notify('alarm')
   boatswain.startMuteAll(60 * MINUTE)
   silencedByApi('alarm')

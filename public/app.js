@@ -95,13 +95,17 @@ const saveSettings = async (changes) =>
 const MODE_TEXTS = { normal: 'Sound on', silent: 'No sound', hidden: 'Turned off' }
 const badge = (severity) => element('span', { className: `badge ${severity}`, text: severity })
 
+/** Lets a long path wrap after a dot. */
+const breakable = (path) =>
+  path.split('.').flatMap((part, i) => (i ? ['.', element('wbr'), part] : [part]))
+
 /** The message first, as that is what people read, then the path it is about. */
 const summary = ({ path, message }) =>
   element(
     'div',
     { className: 'summary' },
     element('p', { className: 'message', text: message || path }),
-    message && element('p', { className: 'path', text: path })
+    message && element('p', { className: 'path' }, ...breakable(path))
   )
 
 function activeItem(notification) {
@@ -112,6 +116,8 @@ function activeItem(notification) {
       await request('POST', `/signalk/v2/api/notifications/${id}/acknowledge`)
       await refresh()
     })
+  const post = (action) =>
+    act(async () => update(await request('POST', `${API}/${action}`, { path })))
   const status = [
     mode !== 'normal' && MODE_TEXTS[mode],
     sounding && 'Sounding',
@@ -126,18 +132,23 @@ function activeItem(notification) {
       badge(severity),
       element('span', { className: 'status', text: status.filter(Boolean).join(' · ') })
     ),
-    summary(notification),
     element(
       'div',
-      { className: 'actions' },
-      element('button', { text: 'Path rule', onclick: () => openPathDialog(path) }),
-      sounding && element('button', { text: 'Mute…', onclick: () => openTimeDialog('mute', notification) }),
+      { className: 'about' },
+      summary(notification),
+      element('button', {
+        className: 'subtle',
+        text: 'Path rule',
+        onclick: () => openPathDialog(path)
+      })
+    ),
+    element(
+      'div',
+      { className: 'main-actions' },
+      sounding && element('button', { text: 'Mute', onclick: () => post('mute') }),
       quietUntil &&
         !state.mutedUntil &&
-        element('button', {
-          text: 'Unmute',
-          onclick: () => act(async () => update(await request('POST', `${API}/unmute`, { path })))
-        }),
+        element('button', { text: 'Unmute', onclick: () => post('unmute') }),
       !hidden &&
         !acknowledged &&
         canAcknowledge &&
@@ -231,6 +242,9 @@ function render() {
   if (state.mutedUntil) {
     $('muted-text').textContent = `All sounds muted until ${formatMoment(state.mutedUntil)}`
   }
+  $('muted-emergencies').textContent = state.settings.emergenciesBreakMute
+    ? 'New emergencies still sound.'
+    : 'This includes new emergencies.'
   $('acknowledge-all').disabled = !state.active.some(
     ({ hidden, acknowledged, canAcknowledge }) => !hidden && !acknowledged && canAcknowledge
   )
@@ -240,15 +254,9 @@ function render() {
 // Muting and acknowledging for a time
 
 const TIME_ACTIONS = {
-  mute: {
-    title: 'Mute',
-    text: 'If it is still active afterwards, it sounds again. A higher state sounds at once. For how long?',
-    emergencyText: 'Silences the server only. Other apps stop once you acknowledge it. For how long?',
-    usual: () => 'Usual quiet time'
-  },
   'mute-all': {
     title: 'Mute all',
-    text: 'Silences every notification in all apps, also new ones, except new emergencies. For how long?',
+    text: 'Silences every notification in all apps, also new ones. For how long?',
     usual: (minutes) => `${minutes} minutes`
   },
   'acknowledge-all': {
@@ -259,26 +267,23 @@ const TIME_ACTIONS = {
 }
 const timeDialog = $('time-dialog')
 let timeAction
-let timePath
 
-function openTimeDialog(name, notification) {
+function openTimeDialog(name) {
   timeAction = name
-  timePath = notification?.path
-  const { title, text, emergencyText, usual } = TIME_ACTIONS[name]
-  $('time-title').textContent = timePath ? `${title}: ${notification.message || timePath}` : title
-  $('time-text').textContent = notification?.state === 'emergency' ? emergencyText : text
+  const { title, text, usual } = TIME_ACTIONS[name]
+  $('time-title').textContent = title
+  $('time-text').textContent = text
   timeDialog.querySelector('[value=usual]').textContent = usual(state.settings.quietMinutes)
   showProblem(null, $('time-problem'))
   timeDialog.showModal()
 }
-for (const name of ['mute-all', 'acknowledge-all']) $(name).onclick = () => openTimeDialog(name)
+for (const name of Object.keys(TIME_ACTIONS)) $(name).onclick = () => openTimeDialog(name)
 
 timeDialog.querySelector('form').onsubmit = async (event) => {
   event.preventDefault()
   const { value } = event.submitter
   if (value !== 'cancel') {
-    const minutes = value === 'usual' ? undefined : Number(value)
-    const body = { path: timePath, minutes }
+    const body = value === 'usual' ? {} : { minutes: Number(value) }
     const send = async () => update(await request('POST', `${API}/${timeAction}`, body))
     if (!(await act(send, $('time-problem')))) return
   }
@@ -300,7 +305,9 @@ function fillGeneral() {
   for (const name of ['quietMinutes', 'volume', 'player', 'device']) {
     elements[name].value = state.settings[name] ?? ''
   }
-  elements.ignoreMethod.checked = !!state.settings.ignoreMethod
+  for (const name of ['ignoreMethod', 'emergenciesBreakMute']) {
+    elements[name].checked = !!state.settings[name]
+  }
   showVolume()
 }
 
@@ -315,14 +322,16 @@ general.onreset = (event) => {
 }
 general.onsubmit = async (event) => {
   event.preventDefault()
-  const { quietMinutes, volume, player, device, ignoreMethod } = general.elements
+  const { quietMinutes, volume, player, device, ignoreMethod, emergenciesBreakMute } =
+    general.elements
   const saved = await act(() =>
     saveSettings({
       quietMinutes: quietMinutes.valueAsNumber,
       volume: volume.valueAsNumber,
       player: player.value,
       device: device.value,
-      ignoreMethod: ignoreMethod.checked
+      ignoreMethod: ignoreMethod.checked,
+      emergenciesBreakMute: emergenciesBreakMute.checked
     })
   )
   if (!saved) return
