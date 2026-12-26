@@ -1,0 +1,138 @@
+const { PROGRAMS } = require('./player')
+
+const MODES = ['normal', 'silent', 'hidden']
+const PLAYERS = ['auto', ...Object.keys(PROGRAMS), 'container']
+const MAX_QUIET_MINUTES = 7 * 24 * 60
+const DEFAULTS = {
+  quietMinutes: 10,
+  volume: 100,
+  player: 'auto',
+  device: '',
+  ignoreMethod: false,
+  paths: []
+}
+const PREFIX = 'notifications.'
+
+const shortPath = (path) => (path.startsWith(PREFIX) ? path.slice(PREFIX.length) : path)
+
+/**
+ * Returns what the settings of single paths say about `key` for a path, or
+ * undefined: the exact entry wins, then the longest wildcard.
+ */
+function pathSetting(path, key, paths) {
+  let value
+  let bestRank = -1
+  for (const entry of paths) {
+    if (entry[key] === undefined) continue
+    const wildcard = entry.path.endsWith('*')
+    const matches = wildcard ? path.startsWith(entry.path.slice(0, -1)) : path === entry.path
+    const rank = wildcard ? entry.path.length : Infinity
+    if (matches && rank > bestRank) {
+      value = entry[key]
+      bestRank = rank
+    }
+  }
+  return value
+}
+
+const quietTimeFor = (path, { quietMinutes, paths }) =>
+  (pathSetting(path, 'quietMinutes', paths) ?? quietMinutes) * 60000
+const modeFor = (path, { paths }) => pathSetting(path, 'mode', paths) ?? 'normal'
+
+const isQuietTime = (value) => typeof value === 'number' && value > 0 && value <= MAX_QUIET_MINUTES
+
+/** Fills in defaults and drops what is not valid, so the rest can rely on it. */
+function normalize(settings = {}) {
+  const { quietMinutes, volume, player, device, ignoreMethod, paths } = settings
+  const byPath = new Map()
+  for (const entry of Array.isArray(paths) ? paths : []) {
+    const path = typeof entry?.path === 'string' ? shortPath(entry.path.trim()) : ''
+    if (!path) continue
+    byPath.set(path, {
+      path,
+      mode: MODES.includes(entry.mode) ? entry.mode : undefined,
+      quietMinutes: isQuietTime(entry.quietMinutes) ? entry.quietMinutes : undefined
+    })
+  }
+  return {
+    quietMinutes: isQuietTime(quietMinutes) ? quietMinutes : DEFAULTS.quietMinutes,
+    volume: volume >= 0 && volume <= 100 ? Number(volume) : DEFAULTS.volume,
+    player: PLAYERS.includes(player) ? player : DEFAULTS.player,
+    device: typeof device === 'string' ? device.trim() : DEFAULTS.device,
+    ignoreMethod: ignoreMethod === true,
+    paths: [...byPath.values()]
+  }
+}
+
+const quietMinutesSchema = {
+  type: 'number',
+  exclusiveMinimum: 0,
+  maximum: MAX_QUIET_MINUTES
+}
+const schema = {
+  type: 'object',
+  description: 'The Boatswain webapp offers the same settings, along with the history.',
+  properties: {
+    quietMinutes: {
+      ...quietMinutesSchema,
+      title: 'Quiet time after silencing or acknowledging (minutes)',
+      description:
+        'If the notification is still active afterwards, it sounds again. A higher state, such as warn turning into alarm, sounds at once.',
+      default: DEFAULTS.quietMinutes
+    },
+    paths: {
+      type: 'array',
+      title: 'Single paths',
+      items: {
+        type: 'object',
+        required: ['path'],
+        properties: {
+          path: {
+            type: 'string',
+            title: 'Path',
+            description:
+              'For example environment.depth.belowTransducer, or environment.depth.* for everything below it'
+          },
+          mode: {
+            type: 'string',
+            title: 'Notifications',
+            description: 'hidden ones are not shown in Freeboard-SK, Skip or any other app',
+            enum: MODES,
+            default: 'normal'
+          },
+          quietMinutes: { ...quietMinutesSchema, title: 'Quiet time (minutes), if different' }
+        }
+      }
+    },
+    ignoreMethod: {
+      type: 'boolean',
+      title: 'Also sound notifications that do not ask for sound',
+      description:
+        'Zones ask for sound only if their path has it set for the state. Skip can mute only notifications that ask for sound; use Freeboard-SK for the others.',
+      default: DEFAULTS.ignoreMethod
+    },
+    volume: {
+      type: 'number',
+      title: 'Volume (%)',
+      default: DEFAULTS.volume,
+      minimum: 0,
+      maximum: 100
+    },
+    player: {
+      type: 'string',
+      title: 'Audio player',
+      description:
+        'auto uses a program on this machine if there is one, and otherwise a container run by the Container Manager plugin (signalk-container).',
+      enum: PLAYERS,
+      default: DEFAULTS.player
+    },
+    device: {
+      type: 'string',
+      title: 'Audio device',
+      description:
+        'Empty for the default. For aplay and container a name from "aplay -L", such as plughw:0; for paplay the name of a sink.'
+    }
+  }
+}
+
+module.exports = { PREFIX, PLAYERS, shortPath, quietTimeFor, modeFor, normalize, schema }

@@ -1,17 +1,59 @@
+const path = require('node:path')
+const { version } = require('../package.json')
 const { Boatswain } = require('./boatswain')
 const { ContainerPlayer } = require('./container-player')
-const { LocalPlayer, PROGRAMS, findProgram } = require('./player')
+const { History } = require('./history')
+const { LocalPlayer, SOUNDS, findProgram } = require('./player')
+const { PREFIX, shortPath, modeFor, normalize, schema } = require('./settings')
+const { SEVERITY } = require('./severity')
 
-const DEFAULTS = { quietMinutes: 10, volume: 100, player: 'auto', ignoreMethod: false, paths: [] }
-const MAX_QUIET_MINUTES = 7 * 24 * 60
+const ID = 'signalk-boatswain'
+const PLAYER_SETTINGS = ['player', 'device', 'volume']
+
+// Lets Freeboard-SK offer a button that opens the webapp in a side panel.
+const FREEBOARD_EXTENSION = {
+  name: 'Boatswain',
+  description: 'Active notifications, their history and the sound settings',
+  version,
+  apiVersion: '1',
+  requires: ['panels.iframe', 'buttons'],
+  optional: ['nightMode'],
+  panels: [
+    { id: 'main', title: 'Boatswain', type: 'iframe', url: `/${ID}/`, lifecycle: 'onOpen' }
+  ],
+  buttons: [
+    {
+      id: 'open',
+      title: 'Boatswain',
+      slot: 'mapToolbar',
+      icon: 'notifications_active',
+      action: { type: 'togglePanel', panel: 'main' }
+    }
+  ]
+}
 
 module.exports = (app) => {
   let unsubscribes = []
+  let running = false
+  let config
   let player
   let boatswain
+  let history
+  let status
+  let soundError
+  // Paths whose state is changed for a moment to have them raised again.
+  const rearming = new Set()
+  // The last active notification of each hidden path, as its source sent it.
+  const hidden = new Map()
 
-  const showStatus = ({ ringing, quiet }) => {
-    if (player.failed) return
+  const isHidden = (path) => modeFor(path, config) === 'hidden'
+
+  const showStatus = () => {
+    if (soundError) {
+      app.setPluginError(`Cannot play sound: ${soundError}`)
+      return
+    }
+    const { ringing, quiet } = status
     const parts = []
     if (ringing.length) {
       parts.push(`Sounding: ${ringing.map((r) => `${r.path} (${r.state})`).join(', ')}`)
@@ -21,6 +63,29 @@ module.exports = (app) => {
       parts.push(`Quiet: ${quiet.map((q) => `${q.path} until ${time(q.until)}`).join(', ')}`)
     }
     app.setPluginStatus(parts.join('. ') || 'Listening for notifications')
+  }
+
+  const createPlayer = () => {
+    soundError = null
+    const setError = (message) => {
+      // A player that was replaced has no say any more.
+      if (player && player !== created) return
+      soundError = message
+      if (status) showStatus()
+    }
+    const options = {
+      device: config.device,
+      volume: config.volume,
+      onError: setError,
+      onRecovered: () => setError(null)
+    }
+    const program = config.player === 'auto' ? findProgram() : config.player
+    let created
+    created =
+      program && program !== 'container'
+        ? new LocalPlayer({ ...options, program })
+        : new ContainerPlayer({ ...options, dir: app.getDataDirPath(), debug: app.debug })
+    return created
   }
 
   const silence = (id) => {
@@ -35,133 +100,234 @@ module.exports = (app) => {
     })
   }
 
+  const send = (path, value, $source) =>
+    app.handleMessage(ID, { updates: [{ $source, values: [{ path, value }] }] })
+
   const rearm = (path, { state, value, $source }) => {
+    rearming.add(shortPath(path))
     try {
       // The API drops an acknowledgement only when the state changes.
       app.notifications.update(value.id, { state: 'normal' })
       app.notifications.update(value.id, { state })
     } catch (err) {
       app.debug(`could not re-raise ${path} through the API: ${err.message}`)
-      app.handleMessage(plugin.id, {
-        updates: [{ $source, values: [{ path, value: { ...value, state, method: ['visual', 'sound'] } }] }]
-      })
+      send(path, { ...value, state, method: ['visual', 'sound'] }, $source)
+    } finally {
+      rearming.delete(shortPath(path))
     }
   }
 
+  /** Sends a notification through the server again, unchanged. */
+  const republish = (path, { value, $source }) => {
+    try {
+      app.notifications.update(value.id, {})
+    } catch (err) {
+      app.debug(`could not republish ${path} through the API: ${err.message}`)
+      send(PREFIX + path, value, $source)
+    }
+  }
+
+  /**
+   * Replaces the notifications of hidden paths by inactive ones before the
+   * server hands them to anybody. That also removes them where they are
+   * already shown, which dropping them would not.
+   */
+  const hideNotifications = (delta) => {
+    const self = [undefined, 'vessels.self', app.selfContext].includes(delta.context)
+    const affects = ({ path }) => path?.startsWith(PREFIX) && isHidden(shortPath(path))
+    if (!self || !delta.updates?.some((update) => update.values?.some(affects))) return delta
+    const updates = delta.updates.map((update) => {
+      if (!update.values?.some(affects)) return update
+      const values = update.values.map((item) => {
+        if (!affects(item)) return item
+        const path = shortPath(item.path)
+        history.update(path, item.value, true)
+        if (!SEVERITY[item.value?.state]) {
+          hidden.delete(path)
+          return item
+        }
+        hidden.set(path, { value: { ...item.value }, $source: update.$source })
+        return { ...item, value: { ...item.value, state: 'normal', method: [] } }
+      })
+      return { ...update, values }
+    })
+    return { ...delta, updates }
+  }
+
+  /**
+   * The API keeps the notifications as their sources sent them. After a start
+   * with other settings, what the server shows may no longer agree with that.
+   */
+  const reconcile = () => {
+    for (const { context, path, value } of Object.values(app.notifications?.list() ?? {})) {
+      const self = ['', 'vessels.self', app.selfContext].includes(context)
+      if (!self || !SEVERITY[value.state]) continue
+      const shown = app.getSelfPath(path)?.value?.state === value.state
+      if (shown === isHidden(shortPath(path))) republish(shortPath(path), { value })
+    }
+  }
+
+  const applySettings = (settings) => {
+    const previous = config
+    config = normalize(settings)
+    if (PLAYER_SETTINGS.some((key) => config[key] !== previous[key])) {
+      player.stop()
+      player = null
+      player = createPlayer()
+    }
+    const toHide = [...boatswain.active].filter(([path]) => isHidden(path))
+    const toShow = [...hidden].filter(([path]) => !isHidden(path))
+    boatswain.configure(config, player)
+    for (const [path] of toShow) hidden.delete(path)
+    for (const [path, notification] of [...toHide, ...toShow]) republish(path, notification)
+    showStatus()
+  }
+
+  const describe = (path, { value }, isActiveHidden) => ({
+    path,
+    state: value.state,
+    message: value.message,
+    id: value.id,
+    acknowledged: !!value.status?.acknowledged,
+    canAcknowledge: !!value.id && value.status?.canAcknowledge !== false,
+    mode: modeFor(path, config),
+    hidden: isActiveHidden,
+    sounding: status.ringing.some((r) => r.path === path),
+    quietUntil: status.quiet.find((q) => q.path === path)?.until
+  })
+
+  const getState = (knownRevision) => ({
+    settings: config,
+    soundError,
+    active: [
+      ...[...boatswain.active].map(([path, entry]) => describe(path, entry, false)),
+      ...[...hidden].map(([path, entry]) => describe(path, entry, true))
+    ].sort((a, b) => SEVERITY[b.state] - SEVERITY[a.state]),
+    revision: history.revision,
+    history: knownRevision === String(history.revision) ? undefined : history.entries
+  })
+
   const plugin = {
-    id: 'signalk-boatswain',
+    id: ID,
     name: 'Boatswain',
     description: 'Plays notifications as sounds on the server',
-
-    schema: {
-      type: 'object',
-      properties: {
-        quietMinutes: {
-          type: 'number',
-          title: 'Quiet time after silencing or acknowledging (minutes)',
-          description:
-            'If the notification is still active afterwards, it sounds again. A higher state, such as warn turning into alarm, sounds at once.',
-          default: DEFAULTS.quietMinutes,
-          exclusiveMinimum: 0,
-          maximum: MAX_QUIET_MINUTES
-        },
-        paths: {
-          type: 'array',
-          title: 'Quiet time for single paths',
-          items: {
-            type: 'object',
-            required: ['path', 'quietMinutes'],
-            properties: {
-              path: {
-                type: 'string',
-                title: 'Path',
-                description:
-                  'For example environment.depth.belowTransducer, or environment.depth.* for everything below it'
-              },
-              quietMinutes: {
-                type: 'number',
-                title: 'Quiet time (minutes)',
-                default: DEFAULTS.quietMinutes,
-                exclusiveMinimum: 0,
-                maximum: MAX_QUIET_MINUTES
-              }
-            }
-          }
-        },
-        ignoreMethod: {
-          type: 'boolean',
-          title: 'Also sound notifications that do not ask for sound',
-          description:
-            'Zones ask for sound only if their path has it set for the state. Skip can mute only notifications that ask for sound; use Freeboard-SK for the others.',
-          default: DEFAULTS.ignoreMethod
-        },
-        volume: {
-          type: 'number',
-          title: 'Volume (%)',
-          default: DEFAULTS.volume,
-          minimum: 0,
-          maximum: 100
-        },
-        player: {
-          type: 'string',
-          title: 'Audio player',
-          description:
-            'auto uses a program on this machine if there is one, and otherwise a container run by the Container Manager plugin (signalk-container).',
-          enum: ['auto', ...Object.keys(PROGRAMS), 'container'],
-          default: DEFAULTS.player
-        },
-        device: {
-          type: 'string',
-          title: 'Audio device',
-          description:
-            'Empty for the default. For aplay and container a name from "aplay -L", such as plughw:0; for paplay the name of a sink.'
-        }
-      }
-    },
+    schema,
 
     start(settings) {
-      const config = { ...DEFAULTS, ...settings }
-      let status = { ringing: [], quiet: [] }
-      const options = {
-        device: config.device?.trim(),
-        volume: config.volume,
-        onError: (message) => app.setPluginError(`Cannot play sound: ${message}`),
-        onRecovered: () => showStatus(status)
-      }
-      const program = config.player === 'auto' ? findProgram() : config.player
-      player =
-        program && program !== 'container'
-          ? new LocalPlayer({ ...options, program })
-          : new ContainerPlayer({ ...options, dir: app.getDataDirPath(), debug: app.debug })
+      config = normalize(settings)
+      status = { ringing: [], quiet: [] }
+      player = null
+      player = createPlayer()
+      history = new History(path.join(app.getDataDirPath(), 'history.json'), (err) =>
+        app.error(`history: ${err.message}`)
+      )
       boatswain = new Boatswain({
         config,
         player,
         silence,
         rearm,
+        onMuted: (path, answer) => history.answered(path, answer),
         onChange: (next) => {
           status = next
-          showStatus(status)
+          showStatus()
         }
       })
-      showStatus(status)
+      running = true
+      showStatus()
 
+      app.registerDeltaInputHandler((delta, next) =>
+        next(running ? hideNotifications(delta) : delta)
+      )
+      app.registerResourceProvider({
+        type: 'plotterExtensions',
+        methods: {
+          listResources: async () => (running ? { [ID]: FREEBOARD_EXTENSION } : {}),
+          getResource: async (id) => {
+            if (!running || id !== ID) throw new Error(`no plotter extension ${id}`)
+            return FREEBOARD_EXTENSION
+          },
+          setResource: async () => {
+            throw new Error('read-only')
+          },
+          deleteResource: async () => {
+            throw new Error('read-only')
+          }
+        }
+      })
       app.subscriptionmanager.subscribe(
         { context: 'vessels.self', subscribe: [{ path: 'notifications.*', policy: 'instant' }] },
         unsubscribes,
         (err) => app.setPluginError(`Subscription failed: ${err}`),
         (delta) => {
           for (const { values = [], $source } of delta.updates) {
-            for (const { path, value } of values) boatswain.update(path, value, $source)
+            for (const { path: fullPath, value } of values) {
+              const path = shortPath(fullPath)
+              if (!isHidden(path) && !rearming.has(path)) history.update(path, value, false)
+              boatswain.update(fullPath, value, $source)
+            }
           }
         }
       )
+      reconcile()
     },
 
     stop() {
+      running = false
+      // Without the plugin, nothing is hidden.
+      for (const [path, notification] of hidden) republish(path, notification)
       unsubscribes.forEach((unsubscribe) => unsubscribe())
       unsubscribes = []
+      hidden.clear()
       boatswain?.stop()
+      history?.save()
       return player?.stop()
+    },
+
+    registerWithRouter(router) {
+      // Servers without access() let only administrators in.
+      const access = (level) => router.access?.(level) ?? router
+      const whenRunning = (handler) => (req, res) => {
+        if (running) handler(req, res)
+        else res.status(503).json({ message: 'The plugin is not enabled' })
+      }
+
+      access('readonly').get(
+        '/state',
+        whenRunning((req, res) => res.json(getState(req.query.revision)))
+      )
+      access('readwrite').put(
+        '/settings',
+        whenRunning((req, res) => {
+          const settings = normalize(req.body)
+          app.savePluginOptions(settings, (err) => {
+            if (err) {
+              res.status(500).json({ message: err.message })
+              return
+            }
+            applySettings(settings)
+            res.json(getState())
+          })
+        })
+      )
+      access('readwrite').post(
+        '/test',
+        whenRunning((req, res) => {
+          const sound = req.body?.sound
+          if (!SOUNDS.includes(sound)) {
+            res.status(400).json({ message: 'unknown sound' })
+            return
+          }
+          player.once(sound)
+          res.json({})
+        })
+      )
+      access('readwrite').delete(
+        '/history',
+        whenRunning((_req, res) => {
+          history.clear()
+          res.json(getState())
+        })
+      )
     }
   }
 
