@@ -79,10 +79,10 @@ test('a failing player is reported and retried', async (t) => {
   const wait = async (condition) => {
     while (!condition()) await new Promise((resolve) => setImmediate(resolve))
   }
-  install('console.error("device busy"); process.exit(1)')
+  install('console.error("details\\ndevice busy"); process.exit(1)')
   player.loop('warn')
   await wait(() => errors.length)
-  assert.match(errors[0], /aplay: device busy/)
+  assert.match(errors[0], /^aplay: device busy$/)
   install(RECORDER)
   t.mock.timers.tick(5000)
   await wait(() => recovered)

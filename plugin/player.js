@@ -117,7 +117,7 @@ class Player {
       ended = true
       this.child = null
       if (this.wanted !== job) this.start()
-      else if (reason) this.fail(job, `${program}: ${stderr.trim() || reason}`)
+      else if (reason) this.fail(job, `${program}: ${stderr.trim().split('\n').pop() || reason}`)
       else {
         this.wanted = null
         this.recover()

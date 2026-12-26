@@ -36,7 +36,37 @@ npm install github:noetskal/signalk-boatswain
 
 Restart the server and enable **Boatswain** under Server > Plugin Config.
 
-The plugin needs one of these programs: `aplay` (package `alsa-utils`, present on Raspberry Pi OS), `paplay` (`pulseaudio-utils`) or `play` (`sox`). In Docker the container also needs the program and access to the sound device (`--device /dev/snd`).
+The plugin needs one of these programs: `aplay` (package `alsa-utils`, present on Raspberry Pi OS), `paplay` (`pulseaudio-utils`) or `play` (`sox`).
+
+### Docker
+
+The official image contains none of these programs, and its user may not use the sound device. Extend the image in your `docker-compose.yml` instead of installing by hand, so that it survives updates. Replace the `image:` line of the service and keep the rest:
+
+```yaml
+services:
+  signalk-server:
+    build:
+      dockerfile_inline: |
+        FROM cr.signalk.io/signalk/signalk-server:latest
+        USER root
+        RUN apt-get update && apt-get install -y --no-install-recommends alsa-utils && rm -rf /var/lib/apt/lists/*
+        USER node
+    devices:
+      - /dev/snd
+    group_add:
+      - "29"  # group id of "audio" on the host, see: getent group audio
+```
+
+Then run `docker compose up -d --build`, and `docker compose build --pull` before it to update the server. Install the plugin inside the container:
+
+```shell
+docker exec signalk-server npm install --prefix /home/node/.signalk github:noetskal/signalk-boatswain
+docker restart signalk-server
+```
+
+`docker exec signalk-server aplay -l` lists the sound cards the container can use.
+
+### Troubleshooting
 
 If you hear nothing, look at the plugin's status. When the default device is the wrong one, enter a name from `aplay -L`, such as `plughw:0`, as audio device. The user running the server must be in the `audio` group.
 
