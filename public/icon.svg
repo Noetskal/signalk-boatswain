@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
   <rect width="128" height="128" rx="28" fill="#12344d"/>
-  <!-- A boatswain's pipe: keel, shackle, buoy (the ball) with its opening, gun (the tube) -->
-  <g transform="rotate(-14 64 64)">
-    <path d="M20 54C46 53 66 55 88 62V87C66 88 38 82 20 54z" fill="#d9951a"/>
-    <circle cx="54" cy="72" r="5.5" fill="#12344d"/>
-    <circle cx="54" cy="86" r="14" fill="none" stroke="#fff" stroke-width="5"/>
-    <circle cx="95" cy="80" r="17" fill="#ffc83d"/>
-    <ellipse cx="98" cy="68" rx="9" ry="4" fill="#12344d"/>
-    <path d="M12 52C42 48 66 49 91 59" fill="none" stroke="#ffc83d" stroke-width="10" stroke-linecap="round"/>
-    <path d="M104 50l5-11M113 58l10-6" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
-  </g>
+  <g transform="translate(64 64) rotate(-28) scale(0.9) translate(-60 -68)">
+<path d="M39 78C36 92 50 100 62 94S84 88 88 98" fill="none" stroke="#e9eef2" stroke-width="4" stroke-linecap="round"/>
+<path d="M20 53C46 50 74 50 98 57L95 73C80 71 62 70 48 72C38 73.5 30 70 27 63C25.5 59 23 56 20 53z" fill="#c98a1c"/>
+<circle cx="39" cy="64" r="3.2" fill="#12344d"/>
+<circle cx="39" cy="71" r="7.5" fill="none" stroke="#e9eef2" stroke-width="3.2"/>
+<circle cx="107" cy="77" r="13.5" fill="#f4c04a"/>
+<path d="M95.8 81C102 85 112 85 118.2 81" fill="none" stroke="#8f5c10" stroke-width="2.5"/><ellipse cx="101.5" cy="75" rx="2.5" ry="4" fill="#fff" opacity=".55" transform="rotate(25 101.5 75)"/>
+<ellipse cx="110" cy="66.5" rx="7" ry="3" fill="#12344d"/>
+<path d="M2 47.500C1 47.5 0 49 0 52.500S1 57.5 2 57.500C40 53.5 74 53.5 99 60.500C102 61.5 104.5 63 106 65L111 61C109 56.5 105.5 54 101 52.500C74 45 40 44.5 2 47.500z" fill="#f4c04a"/>
+<path d="M8 50C42 47 74 47.5 100 55" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".6"/><path d="M12 47.2v9M17 47v8.6M60 46.6v7.6M65 46.9v7.6" stroke="#8f5c10" stroke-width="2"/></g>
 </svg>
