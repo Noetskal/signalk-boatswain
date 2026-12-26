@@ -222,6 +222,40 @@ button.confirm {
   stroke-linejoin: round;
 }
 
+.toolbar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+  margin-bottom: 0.9rem;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+#muted {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.9rem;
+  padding: 0.8rem 1rem;
+  border-color: var(--accent);
+}
+.hint {
+  color: var(--muted);
+}
+#times {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+}
+#times button {
+  min-height: 52px;
+}
+#times :first-child {
+  grid-column: 1 / -1;
+}
+
 .alert {
   --severity: var(--alert);
 }

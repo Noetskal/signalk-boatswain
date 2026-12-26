@@ -220,8 +220,55 @@ function render() {
   $('active-count').textContent = count
   $('active-count').hidden = count === 0
   $('history-clear').hidden = !state.history.some((entry) => entry.end)
+  $('muted').hidden = !state.mutedUntil
+  if (state.mutedUntil) {
+    $('muted-text').textContent = `All sounds muted until ${formatMoment(state.mutedUntil)}`
+  }
+  $('acknowledge-all').disabled = !state.active.some(
+    ({ hidden, acknowledged, canAcknowledge }) => !hidden && !acknowledged && canAcknowledge
+  )
   if ($('save-bar').hidden) fillGeneral()
 }
+
+// Mute all and acknowledge all
+
+const TIME_ACTIONS = {
+  'mute-all': {
+    title: 'Mute all',
+    text: 'Silences every notification in all apps, also new ones, except new emergencies. For how long?',
+    usual: (minutes) => `${minutes} minutes`
+  },
+  'acknowledge-all': {
+    title: 'Acknowledge all',
+    text: 'Those still active afterwards sound again. New ones sound as usual. Quiet for how long?',
+    usual: () => 'Usual quiet time'
+  }
+}
+const timeDialog = $('time-dialog')
+let timeAction
+
+function openTimeDialog(name) {
+  timeAction = name
+  const { title, text, usual } = TIME_ACTIONS[name]
+  $('time-title').textContent = title
+  $('time-text').textContent = text
+  timeDialog.querySelector('[value=usual]').textContent = usual(state.settings.quietMinutes)
+  showProblem(null, $('time-problem'))
+  timeDialog.showModal()
+}
+for (const name of Object.keys(TIME_ACTIONS)) $(name).onclick = () => openTimeDialog(name)
+
+timeDialog.querySelector('form').onsubmit = async (event) => {
+  event.preventDefault()
+  const { value } = event.submitter
+  if (value !== 'cancel') {
+    const body = value === 'usual' ? {} : { minutes: Number(value) }
+    const send = async () => update(await request('POST', `${API}/${timeAction}`, body))
+    if (!(await act(send, $('time-problem')))) return
+  }
+  timeDialog.close()
+}
+$('unmute').onclick = () => act(async () => update(await request('DELETE', `${API}/mute-all`)))
 
 // General settings
 

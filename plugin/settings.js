@@ -147,4 +147,4 @@ const schema = {
   }
 }
 
-module.exports = { PREFIX, shortPath, quietTimeFor, modeFor, normalize, schema }
+module.exports = { PREFIX, isQuietTime, shortPath, quietTimeFor, modeFor, normalize, schema }

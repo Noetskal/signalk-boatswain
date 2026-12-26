@@ -26,6 +26,17 @@
       <p id="problem" class="problem" role="alert" hidden></p>
 
       <section id="active" role="tabpanel" aria-labelledby="tab-active">
+        <div id="muted" class="card" role="status" hidden>
+          <span>
+            <strong id="muted-text"></strong>
+            <small>New emergencies still sound.</small>
+          </span>
+          <button id="unmute">Unmute</button>
+        </div>
+        <div class="toolbar">
+          <button id="mute-all">Mute all…</button>
+          <button id="acknowledge-all">Acknowledge all…</button>
+        </div>
         <ul id="active-list"></ul>
         <div id="active-empty" class="empty" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -126,6 +137,22 @@
         </div>
       </section>
     </main>
+
+    <dialog id="time-dialog" aria-labelledby="time-title">
+      <form method="dialog">
+        <h2 id="time-title"></h2>
+        <p id="time-text" class="hint"></p>
+        <div id="times">
+          <button value="usual"></button>
+          <button value="30">30 minutes</button>
+          <button value="60">1 hour</button>
+          <button value="240">4 hours</button>
+          <button value="480">8 hours</button>
+        </div>
+        <p id="time-problem" class="problem" role="alert" hidden></p>
+        <div class="actions"><button value="cancel">Cancel</button></div>
+      </form>
+    </dialog>
 
     <dialog id="path-dialog" aria-labelledby="path-title">
       <form method="dialog">
