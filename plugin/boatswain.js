@@ -12,24 +12,34 @@ const { SEVERITY } = require('./severity')
  * Muting starts the quiet time of the path. The quiet time belongs to the path
  * and not to the notification, so it also covers a value that hovers around
  * its limit and keeps raising the same notification anew.
+ *
+ * Muting all silences everything that asks for sound until it ends, also what
+ * is raised meanwhile. A setting lets emergencies raised meanwhile be heard.
  */
 class Boatswain {
   /**
    * @param player   loop(state), once(state), stopLoop()
    * @param silence  (id) => void, silences the notification for all clients
+   * @param acknowledge (id) => void, acknowledges it for all clients
    * @param rearm    (path, notification) => void, makes it ask for sound again
    * @param onMuted  (path, 'silenced' | 'acknowledged') => void
    * @param onChange (status) => void
    */
-  constructor({ config, player, silence, rearm, onMuted, onChange }) {
+  constructor({ config, player, silence, acknowledge, rearm, onMuted, onChange }) {
     this.config = config
     this.player = player
     this.silence = silence
+    this.acknowledge = acknowledge
     this.rearm = rearm
     this.onMuted = onMuted
     this.onChange = onChange
     this.active = new Map()
     this.quiet = new Map()
+    // { until, timer, emergencies, silencing }: paths of the emergencies that
+    // were active before, and of notifications on their way to being silenced
+    this.muteAll = null
+    // Quiet times that were chosen along with an acknowledgement
+    this.chosenQuietTimes = new Map()
   }
 
   /** Applies new settings; a running quiet time keeps its length. */
@@ -53,6 +63,8 @@ class Boatswain {
     const severity = SEVERITY[value?.state]
     if (!severity) {
       this.active.delete(path)
+      this.chosenQuietTimes.delete(path)
+      this.muteAll?.emergencies.delete(path)
       this.evaluate()
       return
     }
@@ -75,7 +87,13 @@ class Boatswain {
 
     if (entry.mode === 'muted') {
       if (prev?.mode !== 'muted' || (acknowledged && !prev.acknowledged)) {
-        this.startQuietTime(path, severity)
+        if (!acknowledged && this.muteAll?.silencing.has(path)) {
+          this.quietUntilUnmuted(path, severity)
+        } else {
+          this.startQuietTime(path, severity, this.chosenQuietTimes.get(path))
+          this.chosenQuietTimes.delete(path)
+        }
+        this.muteAll?.silencing.delete(path)
         this.onMuted(path, acknowledged ? 'acknowledged' : 'silenced')
       }
       // Skip only edits the notification, which its source undoes with the
@@ -83,9 +101,9 @@ class Boatswain {
       if (!flagged && value.id) this.silence(value.id)
     } else if (entry.mode === 'audible') {
       if (severity > this.quiet.get(path)?.severity) this.endQuietTime(path)
-      if (value.state === 'alert' && !prev && !this.quiet.has(path) && !this.isSilent(path)) {
-        this.player.once('alert')
-      }
+      const audible = !this.quiet.has(path) && !this.isSilent(path)
+      if (audible && this.isMutedByAll(path, severity)) this.silenceForAll(path, entry)
+      else if (audible && value.state === 'alert' && !prev) this.player.once('alert')
     }
     this.evaluate()
   }
@@ -97,9 +115,86 @@ class Boatswain {
     return this.config.ignoreMethod ? 'audible' : 'quiet'
   }
 
-  startQuietTime(path, severity) {
+  /** Mutes a sounding notification for `ms`, or the quiet time of its path. */
+  mute(path, ms = quietTimeFor(path, this.config)) {
+    const entry = this.active.get(path)
+    if (entry?.mode !== 'audible') return
+    const { value, severity } = entry
+    this.startQuietTime(path, severity, ms)
+    if (value.id && severity < SEVERITY.emergency) {
+      this.chosenQuietTimes.set(path, ms)
+      this.silence(value.id)
+    } else {
+      // The API refuses to silence emergencies, so other clients go on.
+      this.onMuted(path, 'silenced')
+    }
+    this.evaluate()
+  }
+
+  unmute(path) {
+    if (this.quiet.has(path)) this.quietTimeOver(path)
+  }
+
+  /** @param ms quiet time for these notifications instead of that of their paths */
+  acknowledgeAll(ms) {
+    for (const [path, { value, severity, mode, acknowledged }] of [...this.active]) {
+      if (acknowledged) {
+        if (ms) this.startQuietTime(path, severity, ms)
+      } else if (value.id && value.status?.canAcknowledge !== false) {
+        if (ms && mode !== 'quiet') this.chosenQuietTimes.set(path, ms)
+        this.acknowledge(value.id)
+      }
+    }
+    this.evaluate()
+  }
+
+  startMuteAll(ms) {
+    clearTimeout(this.muteAll?.timer)
+    const isEmergency = ([, { severity }]) => severity === SEVERITY.emergency
+    this.muteAll = {
+      until: Date.now() + ms,
+      timer: setTimeout(() => this.endMuteAll(), ms),
+      emergencies: new Set([...this.active].filter(isEmergency).map(([path]) => path)),
+      silencing: new Set()
+    }
+    for (const [path, entry] of [...this.active]) {
+      const { mode, severity } = entry
+      if (mode === 'audible' && !this.quiet.has(path) && !this.isSilent(path)) {
+        if (this.isMutedByAll(path, severity)) this.silenceForAll(path, entry)
+      }
+    }
+    this.evaluate()
+  }
+
+  endMuteAll() {
+    clearTimeout(this.muteAll?.timer)
+    this.muteAll = null
+    const over = [...this.quiet].filter(([, { untilUnmuted }]) => untilUnmuted)
+    for (const [path] of over) this.endQuietTime(path)
+    for (const [path] of over) this.raiseAgain(path)
+    this.evaluate()
+  }
+
+  isMutedByAll(path, severity) {
+    if (!this.muteAll) return false
+    if (severity < SEVERITY.emergency || !this.config.emergenciesBreakMute) return true
+    return this.muteAll.emergencies.has(path)
+  }
+
+  /** Other clients would still sound it. The API refuses this for emergencies. */
+  silenceForAll(path, { value, severity }) {
+    if (!value.id || severity === SEVERITY.emergency) return
+    this.muteAll.silencing.add(path)
+    this.silence(value.id)
+  }
+
+  quietUntilUnmuted(path, severity) {
     this.endQuietTime(path)
-    const ms = quietTimeFor(path, this.config)
+    this.quiet.set(path, { severity, untilUnmuted: true })
+  }
+
+  startQuietTime(path, severity, ms = quietTimeFor(path, this.config)) {
+    this.endQuietTime(path)
     const timer = setTimeout(() => this.quietTimeOver(path), ms)
     this.quiet.set(path, { severity, timer, until: Date.now() + ms })
   }
@@ -110,13 +205,23 @@ class Boatswain {
   }
 
   quietTimeOver(path) {
+    const { severity } = this.quiet.get(path)
+    if (this.isMutedByAll(path, severity)) {
+      this.quietUntilUnmuted(path, severity)
+      this.evaluate()
+      return
+    }
     this.endQuietTime(path)
+    this.raiseAgain(path)
+    this.evaluate()
+  }
+
+  raiseAgain(path) {
     const entry = this.active.get(path)
     // Still muted on the server, where it could not be acknowledged again.
     if (entry?.mode === 'muted' && entry.severity > SEVERITY.alert && !this.isSilent(path)) {
       this.rearm(PREFIX + path, entry)
     }
-    this.evaluate()
   }
 
   evaluate() {
@@ -126,6 +231,7 @@ class Boatswain {
           mode === 'audible' &&
           severity > SEVERITY.alert &&
           !this.quiet.has(path) &&
+          !this.isMutedByAll(path, severity) &&
           !this.isSilent(path)
       )
       .sort(([, a], [, b]) => b.severity - a.severity)
@@ -134,12 +240,19 @@ class Boatswain {
 
     this.onChange({
       ringing: ringing.map(([path, { state }]) => ({ path, state })),
-      quiet: [...this.quiet].map(([path, { until }]) => ({ path, until }))
+      quiet: [...this.quiet].map(([path, { until, untilUnmuted }]) => ({
+        path,
+        until: untilUnmuted ? this.muteAll.until : until
+      })),
+      mutedUntil: this.muteAll?.until
     })
   }
 
   stop() {
+    clearTimeout(this.muteAll?.timer)
+    this.muteAll = null
     for (const path of [...this.quiet.keys()]) this.endQuietTime(path)
+    this.chosenQuietTimes.clear()
     this.active.clear()
   }
 }

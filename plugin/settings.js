@@ -18,6 +18,7 @@ const DEFAULTS = {
   player: 'auto',
   device: '',
   ignoreMethod: false,
+  emergenciesBreakMute: false,
   paths: []
 }
 const PREFIX = 'notifications.'
@@ -52,7 +53,7 @@ const isQuietTime = (value) => typeof value === 'number' && value > 0 && value <
 
 /** Fills in defaults and drops what is not valid, so the rest can rely on it. */
 function normalize(settings = {}) {
-  const { quietMinutes, volume, player, device, ignoreMethod, paths } = settings
+  const { quietMinutes, volume, player, device, ignoreMethod, emergenciesBreakMute, paths } = settings
   const byPath = new Map()
   for (const entry of Array.isArray(paths) ? paths : []) {
     const path = typeof entry?.path === 'string' ? shortPath(entry.path.trim()) : ''
@@ -69,6 +70,7 @@ function normalize(settings = {}) {
     player: Object.hasOwn(PLAYERS, player) ? player : DEFAULTS.player,
     device: typeof device === 'string' ? device.trim() : DEFAULTS.device,
     ignoreMethod: ignoreMethod === true,
+    emergenciesBreakMute: emergenciesBreakMute === true,
     paths: [...byPath.values()]
   }
 }
@@ -123,6 +125,12 @@ const schema = {
         'Zones ask for sound only if their path has it set for the state. Some apps can mute only notifications that ask for sound.',
       default: DEFAULTS.ignoreMethod
     },
+    emergenciesBreakMute: {
+      type: 'boolean',
+      title: 'New emergencies sound despite Mute all',
+      description: 'Otherwise Mute all in the webapp also silences emergencies raised meanwhile.',
+      default: DEFAULTS.emergenciesBreakMute
+    },
     volume: {
       type: 'number',
       title: 'Volume (%)',
@@ -147,4 +155,4 @@ const schema = {
   }
 }
 
-module.exports = { PREFIX, shortPath, quietTimeFor, modeFor, normalize, schema }
+module.exports = { PREFIX, isQuietTime, shortPath, quietTimeFor, modeFor, normalize, schema }

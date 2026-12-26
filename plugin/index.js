@@ -4,7 +4,7 @@ const { Boatswain } = require('./boatswain')
 const { ContainerPlayer } = require('./container-player')
 const { History } = require('./history')
 const { LocalPlayer, SOUNDS, findProgram } = require('./player')
-const { PREFIX, shortPath, modeFor, normalize, schema } = require('./settings')
+const { PREFIX, isQuietTime, shortPath, modeFor, normalize, schema } = require('./settings')
 const { SEVERITY } = require('./severity')
 
 const ID = 'signalk-boatswain'
@@ -53,13 +53,14 @@ module.exports = (app) => {
       app.setPluginError(`Cannot play sound: ${soundError}`)
       return
     }
-    const { ringing, quiet } = status
+    const { ringing, quiet, mutedUntil } = status
+    const time = (until) => new Date(until).toLocaleTimeString()
     const parts = []
+    if (mutedUntil) parts.push(`All sounds muted until ${time(mutedUntil)}`)
     if (ringing.length) {
       parts.push(`Sounding: ${ringing.map((r) => `${r.path} (${r.state})`).join(', ')}`)
     }
     if (quiet.length) {
-      const time = (until) => new Date(until).toLocaleTimeString()
       parts.push(`Quiet: ${quiet.map((q) => `${q.path} until ${time(q.until)}`).join(', ')}`)
     }
     app.setPluginStatus(parts.join('. ') || 'Listening for notifications')
@@ -98,6 +99,14 @@ module.exports = (app) => {
         app.debug(`could not silence ${id}: ${err.message}`)
       }
     })
+  }
+
+  const acknowledge = (id) => {
+    try {
+      app.notifications.acknowledge(id)
+    } catch (err) {
+      app.debug(`could not acknowledge ${id}: ${err.message}`)
+    }
   }
 
   const send = (path, value, $source) =>
@@ -199,6 +208,7 @@ module.exports = (app) => {
   const getState = (knownRevision) => ({
     settings: config,
     soundError,
+    mutedUntil: status.mutedUntil,
     active: [
       ...[...boatswain.active].map(([path, entry]) => describe(path, entry, false)),
       ...[...hidden].map(([path, entry]) => describe(path, entry, true))
@@ -225,6 +235,7 @@ module.exports = (app) => {
         config,
         player,
         silence,
+        acknowledge,
         rearm,
         onMuted: (path, answer) => history.answered(path, answer),
         onChange: (next) => {
@@ -307,6 +318,40 @@ module.exports = (app) => {
             applySettings(settings)
             res.json(getState())
           })
+        })
+      )
+      const withMinutes = (action) =>
+        whenRunning((req, res) => {
+          const minutes = req.body?.minutes
+          if (minutes !== undefined && !isQuietTime(minutes)) {
+            res.status(400).json({ message: 'invalid minutes' })
+            return
+          }
+          action(minutes && minutes * 60000, req.body?.path)
+          res.json(getState())
+        })
+      access('readwrite').post(
+        '/acknowledge-all',
+        withMinutes((ms) => boatswain.acknowledgeAll(ms))
+      )
+      access('readwrite').post(
+        '/mute',
+        withMinutes((ms, path) => boatswain.mute(path, ms))
+      )
+      access('readwrite').post(
+        '/unmute',
+        withMinutes((_ms, path) => boatswain.unmute(path))
+      )
+      // Without minutes, it lasts as long as the usual quiet time.
+      access('readwrite').post(
+        '/mute-all',
+        withMinutes((ms) => boatswain.startMuteAll(ms ?? config.quietMinutes * 60000))
+      )
+      access('readwrite').delete(
+        '/mute-all',
+        whenRunning((_req, res) => {
+          boatswain.endMuteAll()
+          res.json(getState())
         })
       )
       access('readwrite').post(

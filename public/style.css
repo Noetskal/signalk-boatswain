@@ -222,6 +222,82 @@ button.confirm {
   stroke-linejoin: round;
 }
 
+.toolbar {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.6rem;
+  margin-bottom: 0.7rem;
+}
+/* What matters while something sounds, easy to hit on a moving boat. */
+.main-actions button {
+  min-height: 48px;
+  padding-block: 0.3rem;
+  border-width: 2px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.notification .main-actions {
+  display: flex;
+  gap: 0.6rem;
+}
+.notification .main-actions:empty {
+  display: none;
+}
+.notification .main-actions button {
+  flex: 1;
+}
+button.subtle {
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+button.icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  margin: -0.5rem -0.6rem -0.5rem -0.4rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+.icon svg {
+  width: 1.3rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+#muted {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.6rem;
+  padding: 0.5rem 0.5rem 0.5rem 1rem;
+  border-color: var(--accent);
+}
+.hint {
+  color: var(--muted);
+}
+#times {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+}
+#times button {
+  min-height: 52px;
+}
+#times :first-child {
+  grid-column: 1 / -1;
+}
+
 .alert {
   --severity: var(--alert);
 }
@@ -259,9 +335,9 @@ button.confirm {
 
 .notification {
   display: grid;
-  gap: 0.75rem;
-  margin-bottom: 0.9rem;
-  padding: 1rem;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.6rem;
+  padding: 0.7rem 0.9rem;
   border-color: color-mix(in srgb, var(--severity) 45%, var(--border));
   background: color-mix(in srgb, var(--severity) 7%, var(--surface));
 }
@@ -273,10 +349,26 @@ button.confirm {
   display: flex;
   gap: 0.75rem;
   align-items: center;
-  justify-content: space-between;
+}
+.status {
+  flex: 1;
+  text-align: end;
 }
 .notification .message {
-  font-size: 1.2rem;
+  font-size: 1.1rem;
+  line-height: 1.3;
+}
+@media (width >= 34rem) {
+  .toolbar {
+    grid-template-columns: 1fr 1fr;
+  }
+  .notification {
+    grid-template-columns: 1fr auto;
+    align-items: end;
+  }
+  .notification .head {
+    grid-column: 1 / -1;
+  }
 }
 
 .card > li + li {
@@ -314,7 +406,16 @@ button.confirm {
   justify-content: space-between;
   padding: 0.8rem 1rem;
 }
-.row + .row {
+details {
+  border-top: 1px solid var(--border);
+}
+summary {
+  padding: 0.8rem 1rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+.row + .row,
+summary + .row {
   border-top: 1px solid var(--border);
 }
 .label {

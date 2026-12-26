@@ -6,12 +6,13 @@ const { quietTimeFor, modeFor, normalize } = require('../plugin/settings')
 const MINUTE = 60000
 const DEPTH = 'notifications.environment.depth.belowKeel'
 
-let playing, chimes, silenced, rearmed, answers, boatswain
+let playing, chimes, silenced, acknowledged, rearmed, answers, status, boatswain
 
 const create = (config = {}) => {
   playing = null
   chimes = []
   silenced = []
+  acknowledged = []
   rearmed = []
   answers = []
   boatswain = new Boatswain({
@@ -22,9 +23,10 @@ const create = (config = {}) => {
       stopLoop: () => (playing = null)
     },
     silence: (id) => silenced.push(id),
+    acknowledge: (id) => acknowledged.push(id),
     rearm: (path) => rearmed.push(path),
     onMuted: (path, answer) => answers.push(answer),
-    onChange: () => {}
+    onChange: (next) => (status = next)
   })
 }
 
@@ -218,6 +220,158 @@ test('reports how a notification was answered', () => {
   notify('warn', { method: ['visual'], status: { silenced: true } })
   acknowledge('warn')
   assert.deepEqual(answers, ['silenced', 'acknowledged'])
+})
+
+const silencedByApi = (state, path) =>
+  notify(state, { method: ['visual'], status: { silenced: true } }, path)
+
+test('muting all silences what is active and what follows, then raises it again', () => {
+  notify('warn')
+  boatswain.startMuteAll(60 * MINUTE)
+  assert.equal(playing, null)
+  assert.deepEqual(silenced, ['id1'])
+  silencedByApi('warn')
+
+  notify('alarm', { id: 'id2' }, 'notifications.other')
+  notify('alert', { id: 'id3' }, 'notifications.third')
+  assert.deepEqual(silenced, ['id1', 'id2', 'id3'])
+  silencedByApi('alarm', 'notifications.other')
+  assert.equal(playing, null)
+  assert.deepEqual(chimes, [])
+
+  mock.timers.tick(60 * MINUTE - 1)
+  assert.deepEqual(rearmed, [])
+  mock.timers.tick(1)
+  assert.deepEqual(rearmed, [DEPTH, 'notifications.other'])
+  assert.equal(status.mutedUntil, undefined)
+})
+
+test('muting all also mutes a new emergency', () => {
+  boatswain.startMuteAll(60 * MINUTE)
+  notify('emergency')
+  assert.equal(playing, null)
+  mock.timers.tick(60 * MINUTE)
+  assert.equal(playing, 'emergency')
+})
+
+test('a setting lets only new emergencies sound while all is muted', () => {
+  create({ emergenciesBreakMute: true })
+  const MOB = 'notifications.mob'
+  notify('emergency', {}, MOB)
+  boatswain.startMuteAll(60 * MINUTE)
+  assert.equal(playing, null)
+  assert.deepEqual(silenced, [])
+  notify('emergency', { message: 'still there' }, MOB)
+  assert.equal(playing, null)
+  notify('normal', {}, MOB)
+  notify('emergency', {}, MOB)
+  assert.equal(playing, 'emergency')
+})
+
+test('while all is muted, the setting covers a notification that becomes an emergency', () => {
+  create({ emergenciesBreakMute: true })
+  notify('alarm')
+  boatswain.startMuteAll(60 * MINUTE)
+  silencedByApi('alarm')
+  notify('emergency')
+  assert.equal(playing, 'emergency')
+})
+
+test('unmuting raises muted notifications at once', () => {
+  notify('warn')
+  boatswain.startMuteAll(60 * MINUTE)
+  silencedByApi('warn')
+  boatswain.endMuteAll()
+  assert.deepEqual(rearmed, [DEPTH])
+  mock.timers.tick(60 * MINUTE)
+  assert.deepEqual(rearmed, [DEPTH])
+})
+
+test('unmuting leaves an acknowledged notification its quiet time', () => {
+  notify('warn')
+  acknowledge('warn')
+  boatswain.startMuteAll(MINUTE)
+  mock.timers.tick(MINUTE)
+  assert.deepEqual(rearmed, [])
+  mock.timers.tick(9 * MINUTE)
+  assert.deepEqual(rearmed, [DEPTH])
+})
+
+test('a quiet time that ends while all is muted lasts until unmuting', () => {
+  notify('warn')
+  acknowledge('warn')
+  boatswain.startMuteAll(60 * MINUTE)
+  mock.timers.tick(59 * MINUTE)
+  assert.deepEqual(rearmed, [])
+  assert.equal(status.quiet[0].until, status.mutedUntil)
+  mock.timers.tick(MINUTE)
+  assert.deepEqual(rearmed, [DEPTH])
+})
+
+test('muting all again changes the time', () => {
+  notify('warn')
+  boatswain.startMuteAll(60 * MINUTE)
+  silencedByApi('warn')
+  boatswain.startMuteAll(2 * MINUTE)
+  mock.timers.tick(2 * MINUTE)
+  assert.deepEqual(rearmed, [DEPTH])
+})
+
+test('mutes one notification for a chosen time', () => {
+  notify('alarm')
+  notify('warn', { id: 'id2' }, 'notifications.other')
+  boatswain.mute('environment.depth.belowKeel', 60 * MINUTE)
+  assert.equal(playing, 'warn')
+  assert.deepEqual(silenced, ['id1'])
+  silencedByApi('alarm')
+  mock.timers.tick(59 * MINUTE)
+  assert.deepEqual(rearmed, [])
+  mock.timers.tick(MINUTE)
+  assert.deepEqual(rearmed, [DEPTH])
+})
+
+test('mutes an emergency on the server only', () => {
+  notify('emergency')
+  boatswain.mute('environment.depth.belowKeel', 5 * MINUTE)
+  assert.equal(playing, null)
+  assert.deepEqual(silenced, [])
+  assert.deepEqual(answers, ['silenced'])
+  mock.timers.tick(5 * MINUTE)
+  assert.equal(playing, 'emergency')
+})
+
+test('unmuting one notification raises it again at once', () => {
+  notify('warn')
+  boatswain.mute('environment.depth.belowKeel', 60 * MINUTE)
+  silencedByApi('warn')
+  boatswain.unmute('environment.depth.belowKeel')
+  assert.deepEqual(rearmed, [DEPTH])
+})
+
+test('acknowledges all, with a quiet time of its own', () => {
+  notify('warn')
+  notify('alarm', { id: 'id2' }, 'notifications.other')
+  boatswain.acknowledgeAll(60 * MINUTE)
+  assert.deepEqual(acknowledged, ['id1', 'id2'])
+  acknowledge('warn')
+  mock.timers.tick(59 * MINUTE)
+  assert.deepEqual(rearmed, [])
+  mock.timers.tick(MINUTE)
+  assert.deepEqual(rearmed, [DEPTH])
+  // The time was chosen for that one occasion.
+  notify('warn')
+  acknowledge('warn')
+  mock.timers.tick(10 * MINUTE)
+  assert.deepEqual(rearmed, [DEPTH, DEPTH])
+})
+
+test('acknowledging all again changes the quiet time', () => {
+  notify('warn')
+  acknowledge('warn')
+  boatswain.acknowledgeAll(60 * MINUTE)
+  assert.deepEqual(acknowledged, [])
+  mock.timers.tick(59 * MINUTE)
+  assert.deepEqual(rearmed, [])
 })
 
 test('invalid settings fall back to defaults', () => {
