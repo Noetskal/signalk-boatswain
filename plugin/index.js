@@ -1,5 +1,6 @@
 const { Boatswain } = require('./boatswain')
-const { Player, PROGRAMS } = require('./player')
+const { ContainerPlayer } = require('./container-player')
+const { LocalPlayer, PROGRAMS, findProgram } = require('./player')
 
 const DEFAULTS = { quietMinutes: 10, volume: 100, player: 'auto', ignoreMethod: false, paths: [] }
 const MAX_QUIET_MINUTES = 7 * 24 * 60
@@ -104,14 +105,16 @@ module.exports = (app) => {
         player: {
           type: 'string',
           title: 'Audio player',
-          enum: ['auto', ...Object.keys(PROGRAMS)],
+          description:
+            'auto uses a program on this machine if there is one, and otherwise a container run by the Container Manager plugin (signalk-container).',
+          enum: ['auto', ...Object.keys(PROGRAMS), 'container'],
           default: DEFAULTS.player
         },
         device: {
           type: 'string',
           title: 'Audio device',
           description:
-            'Empty for the default. For aplay a name from "aplay -L", such as plughw:0; for paplay the name of a sink.'
+            'Empty for the default. For aplay and container a name from "aplay -L", such as plughw:0; for paplay the name of a sink.'
         }
       }
     },
@@ -119,13 +122,17 @@ module.exports = (app) => {
     start(settings) {
       const config = { ...DEFAULTS, ...settings }
       let status = { ringing: [], quiet: [] }
-      player = new Player({
-        program: config.player === 'auto' ? undefined : config.player,
+      const options = {
         device: config.device?.trim(),
         volume: config.volume,
         onError: (message) => app.setPluginError(`Cannot play sound: ${message}`),
         onRecovered: () => showStatus(status)
-      })
+      }
+      const program = config.player === 'auto' ? findProgram() : config.player
+      player =
+        program && program !== 'container'
+          ? new LocalPlayer({ ...options, program })
+          : new ContainerPlayer({ ...options, dir: app.getDataDirPath(), debug: app.debug })
       boatswain = new Boatswain({
         config,
         player,
@@ -137,7 +144,6 @@ module.exports = (app) => {
         }
       })
       showStatus(status)
-      player.check()
 
       app.subscriptionmanager.subscribe(
         { context: 'vessels.self', subscribe: [{ path: 'notifications.*', policy: 'instant' }] },
@@ -155,7 +161,7 @@ module.exports = (app) => {
       unsubscribes.forEach((unsubscribe) => unsubscribe())
       unsubscribes = []
       boatswain?.stop()
-      player?.stop()
+      return player?.stop()
     }
   }
 

@@ -27,48 +27,36 @@ The plugin plays only notifications whose `method` contains `sound`. Zones that 
 
 ## Installation
 
-Requires Node.js 20 or later. The quiet time was tested with Signal K server 2.38.
+Requires Node.js 20 or later. Tested with Signal K server 2.38.
+
+### Signal K in a container (Universal Installer, Podman, Docker)
+
+```shell
+podman exec signalk-server npm install --prefix /home/node/.signalk github:noetskal/signalk-boatswain
+```
+
+Restart Signal K and enable **Boatswain** under Server > Plugin Config. With Docker, use `docker exec`.
+
+The Signal K container has no access to the sound card. The plugin therefore plays through a small container of its own, `sk-signalk-boatswain`, which it runs with the Container Manager plugin ([signalk-container](https://github.com/dirkwa/signalk-container) 1.24 or later). The [Universal Installer](https://github.com/dirkwa/signalk-universal-installer) already includes that plugin. Elsewhere, install it from the App Store; it needs the Podman or Docker socket in the Signal K container.
+
+- The sound container needs internet once, to set itself up. The downloaded packages are kept, so it can be created again offline.
+- With rootless Podman, your user on the host must be in the `audio` group. The Universal Installer takes care of that.
+- If Signal K crashes, a continuous sound ends after 10 seconds.
+
+### Signal K without a container
 
 ```shell
 cd ~/.signalk
 npm install github:noetskal/signalk-boatswain
 ```
 
-Restart the server and enable **Boatswain** under Server > Plugin Config.
+Restart Signal K and enable **Boatswain** under Server > Plugin Config.
 
-The plugin needs one of these programs: `aplay` (package `alsa-utils`, present on Raspberry Pi OS), `paplay` (`pulseaudio-utils`) or `play` (`sox`).
-
-### Docker
-
-The official image contains none of these programs, and its user may not use the sound device. Extend the image in your `docker-compose.yml` instead of installing by hand, so that it survives updates. Replace the `image:` line of the service and keep the rest:
-
-```yaml
-services:
-  signalk-server:
-    build:
-      dockerfile_inline: |
-        FROM cr.signalk.io/signalk/signalk-server:latest
-        USER root
-        RUN apt-get update && apt-get install -y --no-install-recommends alsa-utils && rm -rf /var/lib/apt/lists/*
-        USER node
-    devices:
-      - /dev/snd
-    group_add:
-      - "29"  # group id of "audio" on the host, see: getent group audio
-```
-
-Then run `docker compose up -d --build`, and `docker compose build --pull` before it to update the server. Install the plugin inside the container:
-
-```shell
-docker exec signalk-server npm install --prefix /home/node/.signalk github:noetskal/signalk-boatswain
-docker restart signalk-server
-```
-
-`docker exec signalk-server aplay -l` lists the sound cards the container can use.
+The plugin needs one of these programs: `aplay` (package `alsa-utils`, present on Raspberry Pi OS), `paplay` (`pulseaudio-utils`) or `play` (`sox`). The user running the server must be in the `audio` group.
 
 ### Troubleshooting
 
-If you hear nothing, look at the plugin's status. When the default device is the wrong one, enter a name from `aplay -L`, such as `plughw:0`, as audio device. The user running the server must be in the `audio` group.
+If you hear nothing, look at the plugin's status. When the default device is the wrong one, enter a name from `aplay -L`, such as `plughw:0`, as audio device. For the sound container, `podman exec sk-signalk-boatswain aplay -L` lists the names, and `podman logs sk-signalk-boatswain` shows how its setup went.
 
 To try it out, raise a notification and clear it with the returned id (add a token if security is on):
 
