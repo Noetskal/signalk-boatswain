@@ -1,7 +1,16 @@
-const { PROGRAMS } = require('./player')
-
-const MODES = ['normal', 'silent', 'hidden']
-const PLAYERS = ['auto', ...Object.keys(PROGRAMS), 'container']
+// Settings with a fixed choice, with the titles that Plugin Config shows for them.
+const MODES = {
+  normal: 'Show and play sound',
+  silent: 'Show without sound',
+  hidden: 'Turn off'
+}
+const PLAYERS = {
+  auto: 'Automatic',
+  container: 'Sound container',
+  aplay: 'ALSA (aplay)',
+  paplay: 'PulseAudio (paplay)',
+  play: 'SoX (play)'
+}
 const MAX_QUIET_MINUTES = 7 * 24 * 60
 const DEFAULTS = {
   quietMinutes: 10,
@@ -50,20 +59,22 @@ function normalize(settings = {}) {
     if (!path) continue
     byPath.set(path, {
       path,
-      mode: MODES.includes(entry.mode) ? entry.mode : undefined,
+      mode: Object.hasOwn(MODES, entry.mode) ? entry.mode : undefined,
       quietMinutes: isQuietTime(entry.quietMinutes) ? entry.quietMinutes : undefined
     })
   }
   return {
     quietMinutes: isQuietTime(quietMinutes) ? quietMinutes : DEFAULTS.quietMinutes,
     volume: volume >= 0 && volume <= 100 ? Number(volume) : DEFAULTS.volume,
-    player: PLAYERS.includes(player) ? player : DEFAULTS.player,
+    player: Object.hasOwn(PLAYERS, player) ? player : DEFAULTS.player,
     device: typeof device === 'string' ? device.trim() : DEFAULTS.device,
     ignoreMethod: ignoreMethod === true,
     paths: [...byPath.values()]
   }
 }
 
+const titled = (choices) =>
+  Object.entries(choices).map(([value, title]) => ({ const: value, title }))
 const quietMinutesSchema = {
   type: 'number',
   exclusiveMinimum: 0,
@@ -71,7 +82,7 @@ const quietMinutesSchema = {
 }
 const schema = {
   type: 'object',
-  description: 'The Boatswain webapp offers the same settings, along with the history.',
+  description: 'The Boatswain webapp offers the same settings, along with the history of notifications.',
   properties: {
     quietMinutes: {
       ...quietMinutesSchema,
@@ -82,7 +93,7 @@ const schema = {
     },
     paths: {
       type: 'array',
-      title: 'Single paths',
+      title: 'Path rules',
       items: {
         type: 'object',
         required: ['path'],
@@ -96,8 +107,9 @@ const schema = {
           mode: {
             type: 'string',
             title: 'Notifications',
-            description: 'hidden ones are not shown in Freeboard-SK, Skip or any other app',
-            enum: MODES,
+            description:
+              'Turned off ones are hidden in every app, emergencies included. The history still lists them.',
+            oneOf: titled(MODES),
             default: 'normal'
           },
           quietMinutes: { ...quietMinutesSchema, title: 'Quiet time (minutes), if different' }
@@ -108,7 +120,7 @@ const schema = {
       type: 'boolean',
       title: 'Also sound notifications that do not ask for sound',
       description:
-        'Zones ask for sound only if their path has it set for the state. Skip can mute only notifications that ask for sound; use Freeboard-SK for the others.',
+        'Zones ask for sound only if their path has it set for the state. Some apps can mute only notifications that ask for sound.',
       default: DEFAULTS.ignoreMethod
     },
     volume: {
@@ -122,8 +134,8 @@ const schema = {
       type: 'string',
       title: 'Audio player',
       description:
-        'auto uses a program on this machine if there is one, and otherwise a container run by the Container Manager plugin (signalk-container).',
-      enum: PLAYERS,
+        'Automatic uses a program on this machine if there is one, and otherwise a container run by the Container Manager plugin (signalk-container).',
+      oneOf: titled(PLAYERS),
       default: DEFAULTS.player
     },
     device: {
@@ -135,4 +147,4 @@ const schema = {
   }
 }
 
-module.exports = { PREFIX, PLAYERS, shortPath, quietTimeFor, modeFor, normalize, schema }
+module.exports = { PREFIX, shortPath, quietTimeFor, modeFor, normalize, schema }
