@@ -228,6 +228,14 @@ button.confirm {
   gap: 0.6rem;
   margin-bottom: 0.9rem;
 }
+.toolbar button {
+  padding-inline: 0.5rem;
+}
+@media (width < 30rem) {
+  .notification .actions button {
+    flex: 1;
+  }
+}
 button:disabled {
   opacity: 0.5;
   cursor: default;

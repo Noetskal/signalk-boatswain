@@ -21,10 +21,11 @@ In Skip, use the button with the crossed-out note. The button next to it clears 
 
 Signal K does not allow emergencies to be silenced, only acknowledged. After muting one in Skip the server stays quiet, but browsers may sound again.
 
-## Mute all and acknowledge all
+## Muting for a time
 
-Both buttons are in the webapp, above the active notifications, and ask for how long: the usual quiet time, or up to 8 hours.
+The webapp has these buttons. Each asks for how long: the usual quiet time, or up to 8 hours.
 
+- **Mute**, at each sounding notification, silences that one for all apps. An emergency is silenced only on the server. **Unmute** ends it early.
 - **Acknowledge all** acknowledges everything that is active now, for all apps. New notifications sound as usual.
 - **Mute all** silences everything, for all apps, including what is raised while it lasts. Only an emergency raised meanwhile sounds. One that is already active is silenced on the server, but other apps may go on sounding it until it is acknowledged. The notifications stay visible. When the time is over, or after **Unmute**, what is still active sounds again. Restarting the plugin, which saving in Plugin Config also does, ends it.
 

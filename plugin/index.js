@@ -327,12 +327,20 @@ module.exports = (app) => {
             res.status(400).json({ message: 'invalid minutes' })
             return
           }
-          action(minutes && minutes * 60000)
+          action(minutes && minutes * 60000, req.body?.path)
           res.json(getState())
         })
       access('readwrite').post(
         '/acknowledge-all',
         withMinutes((ms) => boatswain.acknowledgeAll(ms))
+      )
+      access('readwrite').post(
+        '/mute',
+        withMinutes((ms, path) => boatswain.mute(path, ms))
+      )
+      access('readwrite').post(
+        '/unmute',
+        withMinutes((_ms, path) => boatswain.unmute(path))
       )
       // Without minutes, it lasts as long as the usual quiet time.
       access('readwrite').post(

@@ -114,6 +114,26 @@ class Boatswain {
     return this.config.ignoreMethod ? 'audible' : 'quiet'
   }
 
+  /** Mutes a sounding notification for `ms`, or the quiet time of its path. */
+  mute(path, ms = quietTimeFor(path, this.config)) {
+    const entry = this.active.get(path)
+    if (entry?.mode !== 'audible') return
+    const { value, severity } = entry
+    this.startQuietTime(path, severity, ms)
+    if (value.id && severity < SEVERITY.emergency) {
+      this.chosenQuietTimes.set(path, ms)
+      this.silence(value.id)
+    } else {
+      // The API refuses to silence emergencies, so other clients go on.
+      this.onMuted(path, 'silenced')
+    }
+    this.evaluate()
+  }
+
+  unmute(path) {
+    if (this.quiet.has(path)) this.quietTimeOver(path)
+  }
+
   /** @param ms quiet time for these notifications instead of that of their paths */
   acknowledgeAll(ms) {
     for (const [path, { value, severity, mode, acknowledged }] of [...this.active]) {

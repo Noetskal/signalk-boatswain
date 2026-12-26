@@ -307,6 +307,37 @@ test('muting all again changes the time', () => {
   assert.deepEqual(rearmed, [DEPTH])
 })
 
+test('mutes one notification for a chosen time', () => {
+  notify('alarm')
+  notify('warn', { id: 'id2' }, 'notifications.other')
+  boatswain.mute('environment.depth.belowKeel', 60 * MINUTE)
+  assert.equal(playing, 'warn')
+  assert.deepEqual(silenced, ['id1'])
+  silencedByApi('alarm')
+  mock.timers.tick(59 * MINUTE)
+  assert.deepEqual(rearmed, [])
+  mock.timers.tick(MINUTE)
+  assert.deepEqual(rearmed, [DEPTH])
+})
+
+test('mutes an emergency on the server only', () => {
+  notify('emergency')
+  boatswain.mute('environment.depth.belowKeel', 5 * MINUTE)
+  assert.equal(playing, null)
+  assert.deepEqual(silenced, [])
+  assert.deepEqual(answers, ['silenced'])
+  mock.timers.tick(5 * MINUTE)
+  assert.equal(playing, 'emergency')
+})
+
+test('unmuting one notification raises it again at once', () => {
+  notify('warn')
+  boatswain.mute('environment.depth.belowKeel', 60 * MINUTE)
+  silencedByApi('warn')
+  boatswain.unmute('environment.depth.belowKeel')
+  assert.deepEqual(rearmed, [DEPTH])
+})
+
 test('acknowledges all, with a quiet time of its own', () => {
   notify('warn')
   notify('alarm', { id: 'id2' }, 'notifications.other')

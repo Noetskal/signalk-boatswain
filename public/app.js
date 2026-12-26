@@ -131,6 +131,13 @@ function activeItem(notification) {
       'div',
       { className: 'actions' },
       element('button', { text: 'Path rule', onclick: () => openPathDialog(path) }),
+      sounding && element('button', { text: 'Mute…', onclick: () => openTimeDialog('mute', notification) }),
+      quietUntil &&
+        !state.mutedUntil &&
+        element('button', {
+          text: 'Unmute',
+          onclick: () => act(async () => update(await request('POST', `${API}/unmute`, { path })))
+        }),
       !hidden &&
         !acknowledged &&
         canAcknowledge &&
@@ -230,9 +237,15 @@ function render() {
   if ($('save-bar').hidden) fillGeneral()
 }
 
-// Mute all and acknowledge all
+// Muting and acknowledging for a time
 
 const TIME_ACTIONS = {
+  mute: {
+    title: 'Mute',
+    text: 'If it is still active afterwards, it sounds again. A higher state sounds at once. For how long?',
+    emergencyText: 'Silences the server only. Other apps stop once you acknowledge it. For how long?',
+    usual: () => 'Usual quiet time'
+  },
   'mute-all': {
     title: 'Mute all',
     text: 'Silences every notification in all apps, also new ones, except new emergencies. For how long?',
@@ -246,23 +259,26 @@ const TIME_ACTIONS = {
 }
 const timeDialog = $('time-dialog')
 let timeAction
+let timePath
 
-function openTimeDialog(name) {
+function openTimeDialog(name, notification) {
   timeAction = name
-  const { title, text, usual } = TIME_ACTIONS[name]
-  $('time-title').textContent = title
-  $('time-text').textContent = text
+  timePath = notification?.path
+  const { title, text, emergencyText, usual } = TIME_ACTIONS[name]
+  $('time-title').textContent = timePath ? `${title}: ${notification.message || timePath}` : title
+  $('time-text').textContent = notification?.state === 'emergency' ? emergencyText : text
   timeDialog.querySelector('[value=usual]').textContent = usual(state.settings.quietMinutes)
   showProblem(null, $('time-problem'))
   timeDialog.showModal()
 }
-for (const name of Object.keys(TIME_ACTIONS)) $(name).onclick = () => openTimeDialog(name)
+for (const name of ['mute-all', 'acknowledge-all']) $(name).onclick = () => openTimeDialog(name)
 
 timeDialog.querySelector('form').onsubmit = async (event) => {
   event.preventDefault()
   const { value } = event.submitter
   if (value !== 'cancel') {
-    const body = value === 'usual' ? {} : { minutes: Number(value) }
+    const minutes = value === 'usual' ? undefined : Number(value)
+    const body = { path: timePath, minutes }
     const send = async () => update(await request('POST', `${API}/${timeAction}`, body))
     if (!(await act(send, $('time-problem')))) return
   }
