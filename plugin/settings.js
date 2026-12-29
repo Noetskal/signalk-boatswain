@@ -19,6 +19,7 @@ const DEFAULTS = {
   device: '',
   ignoreMethod: false,
   emergenciesBreakMute: false,
+  hideTurnedOff: true,
   paths: []
 }
 const PREFIX = 'notifications.'
@@ -53,7 +54,8 @@ const isQuietTime = (value) => typeof value === 'number' && value > 0 && value <
 
 /** Fills in defaults and drops what is not valid, so the rest can rely on it. */
 function normalize(settings = {}) {
-  const { quietMinutes, volume, player, device, ignoreMethod, emergenciesBreakMute, paths } = settings
+  const { quietMinutes, volume, player, device, paths } = settings
+  const { ignoreMethod, emergenciesBreakMute, hideTurnedOff } = settings
   const byPath = new Map()
   for (const entry of Array.isArray(paths) ? paths : []) {
     const path = typeof entry?.path === 'string' ? shortPath(entry.path.trim()) : ''
@@ -71,6 +73,7 @@ function normalize(settings = {}) {
     device: typeof device === 'string' ? device.trim() : DEFAULTS.device,
     ignoreMethod: ignoreMethod === true,
     emergenciesBreakMute: emergenciesBreakMute === true,
+    hideTurnedOff: hideTurnedOff !== false,
     paths: [...byPath.values()]
   }
 }
@@ -130,6 +133,12 @@ const schema = {
       title: 'New emergencies sound despite Mute all',
       description: 'Otherwise Mute all in the webapp also silences emergencies raised meanwhile.',
       default: DEFAULTS.emergenciesBreakMute
+    },
+    hideTurnedOff: {
+      type: 'boolean',
+      title: 'List turned off notifications only in the history',
+      description: 'Otherwise the webapp also lists them, greyed out, among the active ones.',
+      default: DEFAULTS.hideTurnedOff
     },
     volume: {
       type: 'number',

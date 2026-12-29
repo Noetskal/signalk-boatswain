@@ -99,20 +99,25 @@ const badge = (severity) => element('span', { className: `badge ${severity}`, te
 const breakable = (path) =>
   path.split('.').flatMap((part, i) => (i ? ['.', element('wbr'), part] : [part]))
 
-/** The message first, as that is what people read, then the path it is about. */
-const summary = ({ path, message }) =>
-  element(
+/** The message first, as that is what people read, then its path and other details. */
+function summary({ path, message, state: severity }, details) {
+  const texts = details.filter(Boolean).map((text) => [text])
+  if (message) texts.unshift(breakable(path))
+  return element(
     'div',
     { className: 'summary' },
-    element('p', { className: 'message', text: message || path }),
-    message && element('p', { className: 'path' }, ...breakable(path))
+    element('p', { className: 'message' }, badge(severity), ' ', message || path),
+    element('p', { className: 'details' }, ...texts.flatMap((text, i) => (i ? [' · ', ...text] : text)))
   )
+}
+
+const gear = () => $('gear').content.cloneNode(true)
 
 function ruleButton(path) {
   const button = element('button', { className: 'icon', onclick: () => openPathDialog(path) })
   button.title = 'Path rule'
   button.ariaLabel = `Path rule for ${path}`
-  button.append($('gear').content.cloneNode(true))
+  button.append(gear())
   return button
 }
 
@@ -134,14 +139,8 @@ function activeItem(notification) {
   return element(
     'li',
     { className: `card notification ${severity}${hidden ? ' off' : ''}` },
-    element(
-      'div',
-      { className: 'head' },
-      badge(severity),
-      element('span', { className: 'status', text: status.filter(Boolean).join(' · ') }),
-      ruleButton(path)
-    ),
-    summary(notification),
+    summary(notification, status),
+    ruleButton(path),
     element(
       'div',
       { className: 'main-actions' },
@@ -160,7 +159,7 @@ function activeItem(notification) {
 const ANSWER_TEXTS = { acknowledged: 'Acknowledged', silenced: 'Silenced' }
 
 function historyEntry(entry) {
-  const { path, state: severity, start, end, count, answer, answeredAt, hidden } = entry
+  const { path, start, end, count, answer, answeredAt, hidden } = entry
   const details = [
     end ? `Ended ${formatMoment(end, start)}` : 'Still active',
     count > 1 && `Raised ${count} times`,
@@ -169,19 +168,10 @@ function historyEntry(entry) {
   ]
   return element(
     'li',
-    {},
-    element(
-      'button',
-      { className: 'entry', onclick: () => openPathDialog(path) },
-      element('time', { text: formatTime(start) }),
-      element(
-        'div',
-        {},
-        summary(entry),
-        element('p', { className: 'details', text: details.filter(Boolean).join(' · ') })
-      ),
-      badge(severity)
-    )
+    { className: 'entry' },
+    element('time', { text: formatTime(start) }),
+    summary(entry, details),
+    ruleButton(path)
   )
 }
 
@@ -231,7 +221,8 @@ function renderList(id, items, toElement) {
 }
 
 function render() {
-  renderList('active', state.active, activeItem)
+  const { hideTurnedOff } = state.settings
+  renderList('active', state.active.filter(({ hidden }) => !hidden || !hideTurnedOff), activeItem)
   renderList('history', groupByDay(state.history), historyDay)
   renderList('path', state.settings.paths, pathItem)
   const count = state.active.filter(({ hidden }) => !hidden).length
@@ -344,7 +335,7 @@ function fillGeneral() {
   for (const name of ['quietMinutes', 'volume', 'player']) {
     elements[name].value = state.settings[name] ?? ''
   }
-  for (const name of ['ignoreMethod', 'emergenciesBreakMute']) {
+  for (const name of ['ignoreMethod', 'emergenciesBreakMute', 'hideTurnedOff']) {
     elements[name].checked = !!state.settings[name]
   }
   showDevices(state.settings.device ?? '')
@@ -365,7 +356,7 @@ general.onreset = (event) => {
 }
 general.onsubmit = async (event) => {
   event.preventDefault()
-  const { quietMinutes, volume, player, ignoreMethod, emergenciesBreakMute } =
+  const { quietMinutes, volume, player, ignoreMethod, emergenciesBreakMute, hideTurnedOff } =
     general.elements
   const saved = await act(() =>
     saveSettings({
@@ -374,7 +365,8 @@ general.onsubmit = async (event) => {
       player: player.value,
       device: chosenDevice(),
       ignoreMethod: ignoreMethod.checked,
-      emergenciesBreakMute: emergenciesBreakMute.checked
+      emergenciesBreakMute: emergenciesBreakMute.checked,
+      hideTurnedOff: hideTurnedOff.checked
     })
   )
   if (!saved) return
@@ -445,6 +437,7 @@ $('history-clear').onclick = ({ currentTarget: button }) => {
 
 // Tabs
 
+$('tab-settings').append(gear())
 const tabs = [...document.querySelectorAll('[role=tab]')]
 function selectTab(selected) {
   for (const tab of tabs) {

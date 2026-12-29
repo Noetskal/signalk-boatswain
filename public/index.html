@@ -19,7 +19,7 @@
           Active <span id="active-count" class="count" hidden></span>
         </button>
         <button role="tab" id="tab-history" aria-controls="history">History</button>
-        <button role="tab" id="tab-settings" aria-controls="settings">Settings</button>
+        <button role="tab" id="tab-settings" class="icon" aria-controls="settings" aria-label="Settings" title="Settings"></button>
       </nav>
     </header>
     <main>
@@ -88,6 +88,13 @@
                 <small>Otherwise “Mute all” silences them too</small>
               </span>
               <input name="emergenciesBreakMute" type="checkbox" class="switch" />
+            </label>
+            <label class="row">
+              <span class="label">
+                Hide turned off notifications
+                <small>List them only in the history, not under “Active”</small>
+              </span>
+              <input name="hideTurnedOff" type="checkbox" class="switch" />
             </label>
           </div>
 

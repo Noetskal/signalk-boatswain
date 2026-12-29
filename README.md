@@ -41,7 +41,7 @@ Each path can be set to one of these. Use `*` at the end for everything below it
 
 ## Webapp and Freeboard-SK
 
-Open **Boatswain** under Webapps. It shows the active notifications, a history of the last 500, and all settings. Server > Plugin Config offers the same settings. If security is on, changing anything needs a login with write access.
+Open **Boatswain** under Webapps. It shows the active notifications, a history of the last 500, and all settings behind the gear. Turned off paths are listed only in the history; the setting "Hide turned off notifications" changes that. Server > Plugin Config offers the same settings. If security is on, changing anything needs a login with write access.
 
 In Freeboard-SK, a button with a boatswain's pipe opens the same view in a side panel. The button takes the colour of the highest active notification: blue for `alert`, yellow for `warn`, orange for `alarm`, red for `emergency`. Muted and acknowledged ones count, turned off ones do not. This needs a Freeboard-SK version with plotter extensions (tested with 3.6.1).
 
