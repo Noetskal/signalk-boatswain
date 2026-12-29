@@ -168,13 +168,10 @@ function historyEntry(entry) {
   ]
   return element(
     'li',
-    {},
-    element(
-      'button',
-      { className: 'entry', onclick: () => openPathDialog(path) },
-      element('time', { text: formatTime(start) }),
-      summary(entry, details)
-    )
+    { className: 'entry' },
+    element('time', { text: formatTime(start) }),
+    summary(entry, details),
+    ruleButton(path)
   )
 }
 
