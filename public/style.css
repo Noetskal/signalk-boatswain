@@ -371,6 +371,9 @@ button:disabled {
   margin-right: 0.2rem;
   font-size: 0.75rem;
 }
+.notification .icon {
+  align-self: start;
+}
 @media (width >= 34rem) {
   .toolbar {
     grid-template-columns: 1fr 1fr;
@@ -380,6 +383,9 @@ button:disabled {
   }
   .notification .main-actions {
     grid-area: 1 / 2;
+  }
+  .notification .icon {
+    align-self: center;
   }
 }
 
