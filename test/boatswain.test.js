@@ -386,3 +386,8 @@ test('invalid settings fall back to defaults', () => {
   assert.equal(config.player, 'auto')
   assert.deepEqual(config.paths, [{ path: 'a', mode: undefined, quietMinutes: undefined }])
 })
+
+test('turned off notifications are listed only in the history unless set otherwise', () => {
+  assert.equal(normalize({}).hideTurnedOff, true)
+  assert.equal(normalize({ hideTurnedOff: false }).hideTurnedOff, false)
+})
