@@ -24,17 +24,38 @@ const PIPE_SYMBOL = {
   mediaType: 'image/svg+xml'
 }
 
-// Lets Freeboard-SK offer a button that opens the webapp in a side panel.
-const FREEBOARD_EXTENSION = {
+// What the button in Freeboard-SK does. Closing only hides the view, so that it
+// is there at once and as it was left when it is opened again.
+const PLOTTER_ACTIONS = {
+  panel: { type: 'togglePanel', panel: 'main' },
+  window: {
+    type: 'toggleWindow',
+    panel: 'main',
+    userClose: 'hide',
+    restoreKey: 'main',
+    // Beside the buttons at the edge of the map
+    geometry: {
+      anchor: 'top-right',
+      offset: { x: 72, y: 16 },
+      width: 420,
+      height: '70%',
+      minWidth: 300,
+      minHeight: 240
+    }
+  }
+}
+
+/** Lets Freeboard-SK offer a button that opens the webapp. */
+const plotterExtension = (view) => ({
   name: 'Boatswain',
   description: 'Active notifications, their history and the sound settings',
   version,
   apiVersion: '1',
   requires: ['panels.iframe', 'buttons'],
-  optional: ['nightMode', 'background.iframe', 'buttons.decorations'],
+  optional: ['nightMode', 'background.iframe', 'buttons.decorations', 'windows'],
   background: [{ id: 'button-color', type: 'iframe', url: `/${ID}/background.html` }],
   panels: [
-    { id: 'main', title: 'Boatswain', type: 'iframe', url: `/${ID}/`, lifecycle: 'onOpen' }
+    { id: 'main', title: 'Boatswain', type: 'iframe', url: `/${ID}/`, lifecycle: 'keepAlive' }
   ],
   buttons: [
     {
@@ -44,10 +65,10 @@ const FREEBOARD_EXTENSION = {
       symbol: PIPE_SYMBOL.alias[0],
       // For versions that do not know symbols
       icon: 'notifications_active',
-      action: { type: 'togglePanel', panel: 'main' }
+      action: PLOTTER_ACTIONS[view]
     }
   ]
-}
+})
 
 module.exports = (app) => {
   let unsubscribes = []
@@ -266,17 +287,17 @@ module.exports = (app) => {
     history: knownRevision === String(history.revision) ? undefined : history.entries
   })
 
-  const provideResource = (type, id, resource) => {
+  const provideResource = (type, id, getResource) => {
     const readOnly = async () => {
       throw new Error('read-only')
     }
     app.registerResourceProvider({
       type,
       methods: {
-        listResources: async () => (running ? { [id]: resource } : {}),
+        listResources: async () => (running ? { [id]: getResource() } : {}),
         getResource: async (requested) => {
           if (!running || requested !== id) throw new Error(`no ${type} ${requested}`)
-          return resource
+          return getResource()
         },
         setResource: readOnly,
         deleteResource: readOnly
@@ -316,8 +337,8 @@ module.exports = (app) => {
       app.registerDeltaInputHandler((delta, next) =>
         next(running ? hideNotifications(delta) : delta)
       )
-      provideResource('plotterExtensions', ID, FREEBOARD_EXTENSION)
-      provideResource('symbols', PIPE_SYMBOL.uuid, PIPE_SYMBOL)
+      provideResource('plotterExtensions', ID, () => plotterExtension(config.plotterView))
+      provideResource('symbols', PIPE_SYMBOL.uuid, () => PIPE_SYMBOL)
       app.subscriptionmanager.subscribe(
         { context: 'vessels.self', subscribe: [{ path: 'notifications.*', policy: 'instant' }] },
         unsubscribes,

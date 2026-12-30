@@ -391,3 +391,9 @@ test('turned off notifications are listed only in the history unless set otherwi
   assert.equal(normalize({}).hideTurnedOff, true)
   assert.equal(normalize({ hideTurnedOff: false }).hideTurnedOff, false)
 })
+
+test('the chart plotter view falls back to the side panel', () => {
+  assert.equal(normalize({}).plotterView, 'panel')
+  assert.equal(normalize({ plotterView: 'window' }).plotterView, 'window')
+  assert.equal(normalize({ plotterView: 'toString' }).plotterView, 'panel')
+})

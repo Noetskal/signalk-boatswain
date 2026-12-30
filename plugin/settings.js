@@ -11,6 +11,10 @@ const PLAYERS = {
   paplay: 'PulseAudio (paplay)',
   play: 'SoX (play)'
 }
+const PLOTTER_VIEWS = {
+  panel: 'Side panel',
+  window: 'Window on the map'
+}
 const MAX_QUIET_MINUTES = 7 * 24 * 60
 const DEFAULTS = {
   quietMinutes: 10,
@@ -20,6 +24,7 @@ const DEFAULTS = {
   ignoreMethod: false,
   emergenciesBreakMute: false,
   hideTurnedOff: true,
+  plotterView: 'panel',
   paths: []
 }
 const PREFIX = 'notifications.'
@@ -55,7 +60,7 @@ const isQuietTime = (value) => typeof value === 'number' && value > 0 && value <
 /** Fills in defaults and drops what is not valid, so the rest can rely on it. */
 function normalize(settings = {}) {
   const { quietMinutes, volume, player, device, paths } = settings
-  const { ignoreMethod, emergenciesBreakMute, hideTurnedOff } = settings
+  const { ignoreMethod, emergenciesBreakMute, hideTurnedOff, plotterView } = settings
   const byPath = new Map()
   for (const entry of Array.isArray(paths) ? paths : []) {
     const path = typeof entry?.path === 'string' ? shortPath(entry.path.trim()) : ''
@@ -74,6 +79,7 @@ function normalize(settings = {}) {
     ignoreMethod: ignoreMethod === true,
     emergenciesBreakMute: emergenciesBreakMute === true,
     hideTurnedOff: hideTurnedOff !== false,
+    plotterView: Object.hasOwn(PLOTTER_VIEWS, plotterView) ? plotterView : DEFAULTS.plotterView,
     paths: [...byPath.values()]
   }
 }
@@ -139,6 +145,13 @@ const schema = {
       title: 'List turned off notifications only in the history',
       description: 'Otherwise the webapp also lists them, greyed out, among the active ones.',
       default: DEFAULTS.hideTurnedOff
+    },
+    plotterView: {
+      type: 'string',
+      title: 'Open in Freeboard-SK as',
+      description: 'Takes effect once Freeboard-SK is reloaded.',
+      oneOf: titled(PLOTTER_VIEWS),
+      default: DEFAULTS.plotterView
     },
     volume: {
       type: 'number',
