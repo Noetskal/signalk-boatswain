@@ -332,7 +332,7 @@ $('audio-output').ontoggle = ({ target }) => target.open && loadDevices()
 
 function fillGeneral() {
   const { elements } = general
-  for (const name of ['quietMinutes', 'volume', 'player']) {
+  for (const name of ['quietMinutes', 'volume', 'player', 'plotterView']) {
     elements[name].value = state.settings[name] ?? ''
   }
   for (const name of ['ignoreMethod', 'emergenciesBreakMute', 'hideTurnedOff']) {
@@ -356,8 +356,8 @@ general.onreset = (event) => {
 }
 general.onsubmit = async (event) => {
   event.preventDefault()
-  const { quietMinutes, volume, player, ignoreMethod, emergenciesBreakMute, hideTurnedOff } =
-    general.elements
+  const { quietMinutes, volume, player, plotterView } = general.elements
+  const { ignoreMethod, emergenciesBreakMute, hideTurnedOff } = general.elements
   const saved = await act(() =>
     saveSettings({
       quietMinutes: quietMinutes.valueAsNumber,
@@ -366,7 +366,8 @@ general.onsubmit = async (event) => {
       device: chosenDevice(),
       ignoreMethod: ignoreMethod.checked,
       emergenciesBreakMute: emergenciesBreakMute.checked,
-      hideTurnedOff: hideTurnedOff.checked
+      hideTurnedOff: hideTurnedOff.checked,
+      plotterView: plotterView.value
     })
   )
   if (!saved) return
