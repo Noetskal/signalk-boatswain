@@ -14,10 +14,13 @@ If several notifications are active, the one with the highest state is heard. Th
 Silence or acknowledge a notification in Freeboard-SK, in Skip, or through the [Notifications API](https://demo.signalk.org/documentation/Developing/REST_APIs/Notifications_API.html). The sound stops and the path stays quiet for the quiet time, 10 minutes by default. You can set a different quiet time for each path.
 
 - **Hovering values:** the path stays quiet even if the notification clears and comes back during the quiet time.
+- **Cleared in an app:** apps like KIP, Skip and AvNav can also clear a notification, which sets it to `normal` although its source has not. That starts the quiet time as well. If the source itself reports `normal`, the problem is over and there is no quiet time.
 - **Higher state:** if the state rises, for example from `warn` to `alarm`, it sounds at once.
 - **Still active afterwards:** the notification is raised again on the server, so it sounds and can be acknowledged again everywhere. For this its state goes to `normal` for a moment, which other plugins may log.
 
-In Skip, use the button with the crossed-out note. The button next to it clears the notification, which starts no quiet time: it sounds again as soon as its source reports it. "Mute Audio" affects only that browser.
+In Skip and KIP, the button with the crossed-out note silences a notification, and the one next to it clears it. "Mute Audio" affects only that browser.
+
+AvNav goes by the state alone. It sounds a notification again as soon as its source repeats it, also during the quiet time, and does not notice when it is silenced or acknowledged elsewhere. The server stays quiet.
 
 Signal K does not allow emergencies to be silenced, only acknowledged. After muting one in Skip the server stays quiet, but browsers may sound again.
 

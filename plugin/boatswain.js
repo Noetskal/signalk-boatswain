@@ -40,6 +40,8 @@ class Boatswain {
     this.muteAll = null
     // Quiet times that were chosen along with an acknowledgement
     this.chosenQuietTimes = new Map()
+    // Paths that came back in their quiet time and are being silenced for all apps
+    this.resilencing = new Set()
   }
 
   /** Applies new settings; a running quiet time keeps its length. */
@@ -64,6 +66,7 @@ class Boatswain {
     if (!severity) {
       this.active.delete(path)
       this.chosenQuietTimes.delete(path)
+      this.resilencing.delete(path)
       this.muteAll?.emergencies.delete(path)
       this.evaluate()
       return
@@ -86,7 +89,8 @@ class Boatswain {
     this.active.set(path, entry)
 
     if (entry.mode === 'muted') {
-      if (prev?.mode !== 'muted' || (acknowledged && !prev.acknowledged)) {
+      const resilenced = this.resilencing.delete(path) && !acknowledged && this.quiet.has(path)
+      if (!resilenced && (prev?.mode !== 'muted' || (acknowledged && !prev.acknowledged))) {
         if (!acknowledged && this.muteAll?.silencing.has(path)) {
           this.quietUntilUnmuted(path, severity)
         } else {
@@ -102,6 +106,7 @@ class Boatswain {
     } else if (entry.mode === 'audible') {
       if (severity > this.quiet.get(path)?.severity) this.endQuietTime(path)
       const audible = !this.quiet.has(path) && !this.isSilent(path)
+      if (this.quiet.has(path) && !prev) this.silenceAnew(path, entry)
       if (audible && this.isMutedByAll(path, severity)) this.silenceForAll(path, entry)
       else if (audible && value.state === 'alert' && !prev) this.player.once('alert')
     }
@@ -113,6 +118,17 @@ class Boatswain {
     if (flagged) return prev?.mode === 'quiet' ? 'quiet' : 'muted'
     if (prev?.state === state && (prev.mode === 'muted' || prev.sound)) return 'muted'
     return this.config.ignoreMethod ? 'audible' : 'quiet'
+  }
+
+  /**
+   * An app set the notification to normal, though its source has not. Starts
+   * the quiet time, so that it does not sound again with the next update.
+   */
+  cleared(path) {
+    const entry = this.active.get(path)
+    if (!entry || entry.mode === 'quiet' || this.quiet.has(path)) return
+    this.startQuietTime(path, entry.severity)
+    this.onMuted(path, 'cleared')
   }
 
   /** Mutes a sounding notification for `ms`, or the quiet time of its path. */
@@ -188,6 +204,13 @@ class Boatswain {
     this.silence(value.id)
   }
 
+  /** Raised anew in the quiet time: apps would sound it, the server does not. */
+  silenceAnew(path, { value, severity }) {
+    if (!value.id || severity === SEVERITY.emergency) return
+    this.resilencing.add(path)
+    this.silence(value.id)
+  }
+
   quietUntilUnmuted(path, severity) {
     this.endQuietTime(path)
     this.quiet.set(path, { severity, untilUnmuted: true })
@@ -253,6 +276,7 @@ class Boatswain {
     this.muteAll = null
     for (const path of [...this.quiet.keys()]) this.endQuietTime(path)
     this.chosenQuietTimes.clear()
+    this.resilencing.clear()
     this.active.clear()
   }
 }

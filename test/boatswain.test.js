@@ -397,3 +397,32 @@ test('the chart plotter view falls back to the side panel', () => {
   assert.equal(normalize({ plotterView: 'window' }).plotterView, 'window')
   assert.equal(normalize({ plotterView: 'toString' }).plotterView, 'panel')
 })
+
+test('clearing in an app starts the quiet time, also for the other apps', () => {
+  notify('alarm')
+  boatswain.cleared('environment.depth.belowKeel')
+  notify('normal')
+  assert.deepEqual(answers, ['cleared'])
+
+  mock.timers.tick(4 * MINUTE)
+  notify('alarm')
+  assert.equal(playing, null)
+  assert.deepEqual(silenced, ['id1'])
+
+  // Silencing it does not start the quiet time anew.
+  notify('alarm', { method: ['visual'], status: { silenced: true } })
+  assert.deepEqual(answers, ['cleared'])
+  mock.timers.tick(6 * MINUTE)
+  assert.deepEqual(rearmed, [DEPTH])
+  notify('alarm')
+  assert.equal(playing, 'alarm')
+})
+
+test('a higher state sounds at once after clearing in an app', () => {
+  notify('warn')
+  boatswain.cleared('environment.depth.belowKeel')
+  notify('normal')
+  notify('alarm')
+  assert.equal(playing, 'alarm')
+  assert.deepEqual(silenced, [])
+})
