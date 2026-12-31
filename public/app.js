@@ -156,7 +156,7 @@ function activeItem(notification) {
   )
 }
 
-const ANSWER_TEXTS = { acknowledged: 'Acknowledged', silenced: 'Silenced' }
+const ANSWER_TEXTS = { acknowledged: 'Acknowledged', silenced: 'Silenced', cleared: 'Cleared in an app' }
 
 function historyEntry(entry) {
   const { path, start, end, count, answer, answeredAt, hidden } = entry

@@ -207,19 +207,40 @@ module.exports = (app) => {
   }
 
   /**
-   * Replaces the notifications of hidden paths by inactive ones before the
+   * Whether an app cleared the active notification, rather than its source
+   * reporting that all is well again.
+   */
+  const isClearedByApp = (path, value, $source) => {
+    const active = boatswain.active.get(path)
+    if (!active || SEVERITY[value?.state] || rearming.has(path)) return false
+    // AvNav sends null under its own source, which the API turns into this.
+    const empty = !value || (value.message === '' && value.method?.length === 0)
+    if (empty && active.$source !== $source) return true
+    // KIP and Skip use PUT, which edits the value in the server's data before
+    // it sends it. Anything else gets there only after this handler.
+    return app.getSelfPath(PREFIX + path)?.value?.state === 'normal'
+  }
+
+  /**
+   * Notices notifications that apps clear, and replaces those of hidden paths by inactive ones before the
    * server hands them to anybody. That also removes them where they are
    * already shown, which dropping them would not.
    */
-  const hideNotifications = (delta) => {
+  const filterNotifications = (delta) => {
     const self = [undefined, 'vessels.self', app.selfContext].includes(delta.context)
-    const affects = ({ path }) => path?.startsWith(PREFIX) && isHidden(shortPath(path))
+    const affects = ({ path }) => path?.startsWith(PREFIX)
     if (!self || !delta.updates?.some((update) => update.values?.some(affects))) return delta
     const updates = delta.updates.map((update) => {
       if (!update.values?.some(affects)) return update
       const values = update.values.map((item) => {
         if (!affects(item)) return item
         const path = shortPath(item.path)
+        if (!isHidden(path)) {
+          if (isClearedByApp(path, item.value, update.$source)) boatswain.cleared(path)
+          // A copy, so that a source that reuses its object does not edit the
+          // server's data as well, see `isClearedByApp`.
+          return item.value ? { ...item, value: { ...item.value } } : item
+        }
         history.update(path, item.value, true)
         if (!SEVERITY[item.value?.state]) {
           hidden.delete(path)
@@ -335,7 +356,7 @@ module.exports = (app) => {
       showStatus()
 
       app.registerDeltaInputHandler((delta, next) =>
-        next(running ? hideNotifications(delta) : delta)
+        next(running ? filterNotifications(delta) : delta)
       )
       provideResource('plotterExtensions', ID, () => plotterExtension(config.plotterView))
       provideResource('symbols', PIPE_SYMBOL.uuid, () => PIPE_SYMBOL)
